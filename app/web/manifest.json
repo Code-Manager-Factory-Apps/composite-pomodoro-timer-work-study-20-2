@@ -1,11 +1,11 @@
 {
-    "name": "composite_pomodoro",
-    "short_name": "composite_pomodoro",
+    "name": "Composite Pomodoro Timer",
+    "short_name": "Pomodoro",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F7F5F0",
+    "theme_color": "#C85A32",
+    "description": "Work Pomodoro, Study Pomodoro, and 20-20-20 screen-break timer. 100% offline, local-only.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
