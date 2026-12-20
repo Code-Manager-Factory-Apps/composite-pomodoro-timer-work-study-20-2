@@ -102,4 +102,35 @@ class AndroidAlarmBridge implements PlatformAlarmBridge {
     return await _channel.invokeMapMethod<String, Object?>('syncNativeState') ??
         <String, Object?>{};
   }
+
+  Future<bool> testBell() async {
+    if (!_isAndroid) return false;
+    return await _channel.invokeMethod<bool>('testBell') ?? false;
+  }
+
+  Future<Map<String, bool>> getPermissionStatus() async {
+    if (!_isAndroid) {
+      return const {'notifications': true, 'exactAlarms': true};
+    }
+    final raw = await _channel.invokeMapMethod<String, Object?>(
+      'getPermissionStatus',
+    );
+    return {
+      'notifications': raw?['notifications'] == true,
+      'exactAlarms': raw?['exactAlarms'] == true,
+    };
+  }
+
+  Future<Map<String, bool>> requestPermissions() async {
+    if (!_isAndroid) {
+      return const {'notifications': true, 'exactAlarms': true};
+    }
+    final raw = await _channel.invokeMapMethod<String, Object?>(
+      'requestPermissions',
+    );
+    return {
+      'notifications': raw?['notifications'] == true,
+      'exactAlarms': raw?['exactAlarms'] == true,
+    };
+  }
 }

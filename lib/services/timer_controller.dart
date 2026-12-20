@@ -195,20 +195,90 @@ class TimerController extends ChangeNotifier {
   Future<void> onAppResumed() => reconcileNativeState();
   Future<void> reconcileNativeState() async {
     final native = await _bridge.syncNativeState();
+    final hasNativeTimersEnvelope = native['timers'] is Map;
+    final timersMap = hasNativeTimersEnvelope
+        ? Map<Object?, Object?>.from(native['timers'] as Map)
+        : native;
+    final now = _clock.nowEpochMs();
+
     for (final kind in TimerKind.values) {
-      final raw = native[_idFor(kind)];
-      if (raw is! Map) continue;
+      final raw = timersMap[_idFor(kind)];
+      if (raw is! Map) {
+        if (hasNativeTimersEnvelope) {
+          final current = stateFor(kind);
+          if (current.status == TimerStatus.running &&
+              (current.endAtEpochMs ?? now + 1) <= now) {
+            await _logIfEligible(kind, current, current.endAtEpochMs ?? now);
+            final nextCycle =
+                kind != TimerKind.screenBreak &&
+                    current.phase == TimerPhase.focus
+                ? ((current.completedFocusInCycle + 1) >=
+                          _settings.longBreakEvery
+                      ? 0
+                      : current.completedFocusInCycle + 1)
+                : current.completedFocusInCycle;
+            await _setSlot(
+              kind,
+              TimerSlotState(
+                phase: kind == TimerKind.screenBreak
+                    ? TimerPhase.screenTime
+                    : TimerPhase.focus,
+                completedFocusInCycle: nextCycle,
+                lastCompletedSessionId: current.activeSessionId,
+              ),
+            );
+          } else if (current.status != TimerStatus.idle) {
+            await _setSlot(
+              kind,
+              TimerSlotState(
+                phase: kind == TimerKind.screenBreak
+                    ? TimerPhase.screenTime
+                    : TimerPhase.focus,
+                completedFocusInCycle: current.completedFocusInCycle,
+                lastCompletedSessionId: current.lastCompletedSessionId,
+              ),
+            );
+          }
+        }
+        continue;
+      }
+
       final map = Map<Object?, Object?>.from(raw);
       final status = _statusFrom(map['status']);
       if (status == null) continue;
       final end = _int(map['endAtEpochMs']);
       final left = _int(map['remainingMs']);
+      final completedAt = _int(map['completedAtEpochMs']);
+      final current = stateFor(kind);
+
+      if (status == TimerStatus.ringing) {
+        if (current.status == TimerStatus.running) {
+          await _complete(
+            kind,
+            (completedAt != null && completedAt > 0)
+                ? completedAt
+                : (current.endAtEpochMs ?? now),
+            dismissNativeAlarm: false,
+          );
+        } else {
+          await _setSlot(
+            kind,
+            current.copyWith(
+              status: TimerStatus.ringing,
+              clearEnd: true,
+              remainingMsWhenPaused: 0,
+            ),
+          );
+        }
+        continue;
+      }
+
       await _setSlot(
         kind,
-        stateFor(kind).copyWith(
+        current.copyWith(
           status: status,
-          endAtEpochMs: end,
-          clearEnd: end == null,
+          endAtEpochMs: end != null && end > 0 ? end : null,
+          clearEnd: end == null || end <= 0,
           remainingMsWhenPaused: left,
         ),
       );
@@ -255,8 +325,9 @@ class TimerController extends ChangeNotifier {
     TimerPhase phase,
     int ms, {
     String? sessionId,
+    int? startAtEpochMs,
   }) async {
-    final end = _clock.nowEpochMs() + ms;
+    final end = (startAtEpochMs ?? _clock.nowEpochMs()) + ms;
     await _setSlot(
       kind,
       stateFor(kind).copyWith(
@@ -268,13 +339,15 @@ class TimerController extends ChangeNotifier {
         clearSessionId: sessionId == null,
       ),
     );
-    await _bridge.startTimer(
-      id: _idFor(kind),
-      title: '${_name(kind)} ${phase.name} complete',
-      body: _body(kind, phase),
-      endAtEpochMs: end,
-      isScreenBreak: kind == TimerKind.screenBreak,
-    );
+    if (end > _clock.nowEpochMs()) {
+      await _bridge.startTimer(
+        id: _idFor(kind),
+        title: '${_name(kind)} ${phase.name} complete',
+        body: _body(kind, phase),
+        endAtEpochMs: end,
+        isScreenBreak: kind == TimerKind.screenBreak,
+      );
+    }
   }
 
   Future<void> pause(TimerKind kind) async {
@@ -310,9 +383,37 @@ class TimerController extends ChangeNotifier {
     await _setSlot(
       kind,
       TimerSlotState(
+        phase: kind == TimerKind.screenBreak
+            ? TimerPhase.screenTime
+            : TimerPhase.focus,
         completedFocusInCycle: stateFor(kind).completedFocusInCycle,
       ),
     );
+  }
+
+  Future<void> skip(TimerKind kind) async {
+    final s = stateFor(kind);
+    if (s.status == TimerStatus.idle) return;
+    await _bridge.stopTimer(id: _idFor(kind));
+    await _bridge.dismissAlarm(id: _idFor(kind));
+    if (kind != TimerKind.screenBreak && s.phase == TimerPhase.focus) {
+      final count = s.completedFocusInCycle + 1;
+      final isLong = count >= _settings.longBreakEvery;
+      final phase = isLong ? TimerPhase.longBreak : TimerPhase.shortBreak;
+      await _setSlot(
+        kind,
+        s.copyWith(
+          status: TimerStatus.idle,
+          phase: phase,
+          completedFocusInCycle: isLong ? 0 : count,
+          clearEnd: true,
+          clearSessionId: true,
+        ),
+      );
+      await _begin(kind, phase, _settings.durationFor(phase).inMilliseconds);
+    } else {
+      await stop(kind);
+    }
   }
 
   Future<void> dismiss(TimerKind kind) async {
@@ -331,6 +432,9 @@ class TimerController extends ChangeNotifier {
         kind,
         s.copyWith(
           status: TimerStatus.idle,
+          phase: kind == TimerKind.screenBreak
+              ? TimerPhase.screenTime
+              : TimerPhase.focus,
           clearEnd: true,
           remainingMsWhenPaused: 0,
           clearSessionId: true,
@@ -345,14 +449,16 @@ class TimerController extends ChangeNotifier {
       final s = stateFor(kind);
       if (s.status == TimerStatus.running &&
           (s.endAtEpochMs ?? now + 1) <= now) {
-        await _complete(kind, now);
+        await _complete(kind, s.endAtEpochMs ?? now);
       }
     }
   }
 
-  Future<void> _complete(TimerKind kind, int at) async {
-    final s = stateFor(kind);
-    if (s.status != TimerStatus.running) return;
+  Future<void> _logIfEligible(
+    TimerKind kind,
+    TimerSlotState s,
+    int at,
+  ) async {
     final sid = s.activeSessionId;
     if ((s.phase == TimerPhase.focus || s.phase == TimerPhase.screenTime) &&
         sid != null &&
@@ -366,7 +472,20 @@ class TimerController extends ChangeNotifier {
         ),
       );
     }
-    await _bridge.dismissAlarm(id: _idFor(kind));
+  }
+
+  Future<void> _complete(
+    TimerKind kind,
+    int at, {
+    bool dismissNativeAlarm = true,
+  }) async {
+    final s = stateFor(kind);
+    if (s.status != TimerStatus.running) return;
+    final sid = s.activeSessionId;
+    await _logIfEligible(kind, s, at);
+    if (dismissNativeAlarm) {
+      await _bridge.dismissAlarm(id: _idFor(kind));
+    }
     await _setSlot(
       kind,
       s.copyWith(
@@ -396,7 +515,12 @@ class TimerController extends ChangeNotifier {
           clearSessionId: true,
         ),
       );
-      await _begin(kind, phase, _settings.durationFor(phase).inMilliseconds);
+      await _begin(
+        kind,
+        phase,
+        _settings.durationFor(phase).inMilliseconds,
+        startAtEpochMs: at,
+      );
     }
   }
 

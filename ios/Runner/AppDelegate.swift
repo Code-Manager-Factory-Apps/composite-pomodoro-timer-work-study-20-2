@@ -5,12 +5,18 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UNUserNotificationCenterDelegate {
   private let notificationChannelName = "com.ahmed.composite_pomodoro/ios_notifications"
+  private let timerCategoryId = "POMODORO_TIMER_CATEGORY"
+  private let dismissActionId = "DISMISS_ALARM"
+  private let stopActionId = "STOP_TIMER"
+  private var notificationChannel: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    UNUserNotificationCenter.current().delegate = self
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    registerNotificationCategories(center)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -21,9 +27,30 @@ import UserNotifications
       name: notificationChannelName,
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
+    notificationChannel = channel
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handleNotificationCall(call, result: result)
     }
+  }
+
+  private func registerNotificationCategories(_ center: UNUserNotificationCenter) {
+    let dismissAction = UNNotificationAction(
+      identifier: dismissActionId,
+      title: "Dismiss",
+      options: []
+    )
+    let stopAction = UNNotificationAction(
+      identifier: stopActionId,
+      title: "Stop",
+      options: [.destructive]
+    )
+    let category = UNNotificationCategory(
+      identifier: timerCategoryId,
+      actions: [dismissAction, stopAction],
+      intentIdentifiers: [],
+      options: [.customDismissAction]
+    )
+    center.setNotificationCategories([category])
   }
 
   private func handleNotificationCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -52,7 +79,11 @@ import UserNotifications
       let content = UNMutableNotificationContent()
       content.title = title
       content.body = body
-      content.sound = .defaultCritical
+      content.sound = .default
+      content.categoryIdentifier = timerCategoryId
+      if #available(iOS 15.0, *) {
+        content.interruptionLevel = .timeSensitive
+      }
 
       let interval = max(1.0, delaySeconds)
       let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
@@ -91,5 +122,32 @@ import UserNotifications
     } else {
       completionHandler([.alert, .sound])
     }
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let id = response.notification.request.identifier
+    let actionName: String? = switch response.actionIdentifier {
+    case stopActionId:
+      "stop"
+    case dismissActionId, UNNotificationDismissActionIdentifier:
+      "dismiss"
+    default:
+      nil
+    }
+    if let actionName {
+      notificationChannel?.invokeMethod(
+        "onNativeTimerEvent",
+        arguments: [
+          "id": id,
+          "action": actionName,
+          "completedAtEpochMs": Int(Date().timeIntervalSince1970 * 1000),
+        ]
+      )
+    }
+    completionHandler()
   }
 }
