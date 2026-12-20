@@ -12,8 +12,6 @@ class HistorySession {
   final DateTime completedAt;
 }
 
-/// Optional connection to the app's repository/controller. Records are
-/// immutable snapshots so this screen remains straightforward to preview.
 class HistoryScreenBinding {
   const HistoryScreenBinding({
     required this.listenable,
@@ -23,17 +21,20 @@ class HistoryScreenBinding {
   });
   final Listenable listenable;
   final List<HistorySession> Function() readSessions;
-  final int workTarget;
-  final int studyTarget;
+  final int workTarget, studyTarget;
 }
 
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key, this.binding, this.sessions = const [], this.workTarget = 6, this.studyTarget = 6});
+  const HistoryScreen({
+    super.key,
+    this.binding,
+    this.sessions = const [],
+    this.workTarget = 6,
+    this.studyTarget = 6,
+  });
   final HistoryScreenBinding? binding;
   final List<HistorySession> sessions;
-  final int workTarget;
-  final int studyTarget;
-
+  final int workTarget, studyTarget;
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
 }
@@ -60,68 +61,127 @@ class _HistoryScreenState extends State<HistoryScreen> {
     super.dispose();
   }
 
-  void _changed() { if (mounted) setState(() {}); }
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
-  List<HistorySession> get _sessions => List.of(widget.binding?.readSessions() ?? widget.sessions)
-    ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
+  List<HistorySession> get _sessions =>
+      List.of(widget.binding?.readSessions() ?? widget.sessions)
+        ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
 
   @override
   Widget build(BuildContext context) {
     final sessions = _sessions;
     final now = DateTime.now();
-    final today = sessions.where((s) => _sameDay(s.completedAt, now)).toList();
+    bool sameDay(DateTime a, DateTime b) =>
+        a.year == b.year && a.month == b.month && a.day == b.day;
+    final today = sessions.where((s) => sameDay(s.completedAt, now)).toList();
     int count(HistoryCategory category, [Iterable<HistorySession>? source]) =>
         (source ?? today).where((s) => s.category == category).length;
-    final workTarget = widget.binding?.workTarget ?? widget.workTarget;
-    final studyTarget = widget.binding?.studyTarget ?? widget.studyTarget;
-    final weekly = <WeeklyActivityDay>[];
+    final wt = widget.binding?.workTarget ?? widget.workTarget,
+        st = widget.binding?.studyTarget ?? widget.studyTarget;
+    final days = <WeeklyActivityDay>[];
     for (var offset = 6; offset >= 0; offset--) {
-      final date = DateTime(now.year, now.month, now.day).subtract(Duration(days: offset));
-      final daySessions = sessions.where((s) => _sameDay(s.completedAt, date));
-      weekly.add(WeeklyActivityDay(
-        date: date,
-        work: count(HistoryCategory.work, daySessions),
-        study: count(HistoryCategory.study, daySessions),
-        screenBreak: count(HistoryCategory.screenBreak, daySessions),
-      ));
+      final date = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(Duration(days: offset));
+      final daySessions = sessions.where((s) => sameDay(s.completedAt, date));
+      days.add(
+        WeeklyActivityDay(
+          date: date,
+          work: count(HistoryCategory.work, daySessions),
+          study: count(HistoryCategory.study, daySessions),
+          screenBreak: count(HistoryCategory.screenBreak, daySessions),
+        ),
+      );
     }
     final grouped = <DateTime, List<HistorySession>>{};
-    for (final session in sessions) {
-      final key = DateTime(session.completedAt.year, session.completedAt.month, session.completedAt.day);
-      (grouped[key] ??= []).add(session);
+    for (final s in sessions) {
+      final date = DateTime(
+        s.completedAt.year,
+        s.completedAt.month,
+        s.completedAt.day,
+      );
+      (grouped[date] ??= []).add(s);
     }
-
+    String dateLabel(DateTime d) => sameDay(d, now)
+        ? 'Today · ${DateFormat('EEE, MMM d').format(d)}'
+        : sameDay(d, now.subtract(const Duration(days: 1)))
+        ? 'Yesterday · ${DateFormat('EEE, MMM d').format(d)}'
+        : DateFormat('EEEE, MMM d').format(d);
     return Scaffold(
       appBar: AppBar(title: const Text('History')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
-          Text('TODAY', style: Theme.of(context).textTheme.labelMedium?.copyWith(letterSpacing: 1.2)),
+          _heading(context, 'TODAY'),
           const SizedBox(height: 12),
-          _TodayCard(work: count(HistoryCategory.work), workTarget: workTarget,
-            study: count(HistoryCategory.study), studyTarget: studyTarget,
-            screenBreak: count(HistoryCategory.screenBreak)),
+          _Panel(
+            child: Column(
+              children: [
+                _Progress(
+                  label: 'Work',
+                  value: count(HistoryCategory.work),
+                  target: wt,
+                  color: AppTheme.paletteOf(context).workAccent,
+                ),
+                const Divider(height: 24),
+                _Progress(
+                  label: 'Study',
+                  value: count(HistoryCategory.study),
+                  target: st,
+                  color: AppTheme.paletteOf(context).studyAccent,
+                ),
+                const Divider(height: 24),
+                Row(
+                  children: [
+                    _Dot(AppTheme.paletteOf(context).screenBreakAccent),
+                    const SizedBox(width: 10),
+                    const Expanded(child: Text('Screen-break')),
+                    Text(
+                      '${count(HistoryCategory.screenBreak)} completed',
+                      style: AppTheme.numericLabelStyle(context),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 28),
-          Text('WEEKLY ACTIVITY', style: Theme.of(context).textTheme.labelMedium?.copyWith(letterSpacing: 1.2)),
+          _heading(context, 'WEEKLY ACTIVITY'),
           const SizedBox(height: 12),
-          _Panel(child: WeeklyActivityChart(days: weekly)),
+          _Panel(child: WeeklyActivityChart(days: days)),
           const SizedBox(height: 28),
-          Text('SESSION LOG', style: Theme.of(context).textTheme.labelMedium?.copyWith(letterSpacing: 1.2)),
+          _heading(context, 'SESSION LOG'),
           const SizedBox(height: 12),
           if (grouped.isEmpty)
-            const _Panel(child: Padding(padding: EdgeInsets.all(18), child: Text('Completed sessions will appear here.')))
+            const _Panel(
+              child: Padding(
+                padding: EdgeInsets.all(18),
+                child: Text('Completed sessions will appear here.'),
+              ),
+            )
           else
             for (final entry in grouped.entries) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 8, top: 4),
-                child: Text(_dateLabel(entry.key, now), style: Theme.of(context).textTheme.titleSmall),
+                child: Text(
+                  dateLabel(entry.key),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
               ),
-              _Panel(child: Column(children: [
-                for (var i = 0; i < entry.value.length; i++) ...[
-                  _SessionRow(session: entry.value[i]),
-                  if (i < entry.value.length - 1) const Divider(height: 1),
-                ],
-              ])),
+              _Panel(
+                child: Column(
+                  children: [
+                    for (var i = 0; i < entry.value.length; i++) ...[
+                      _SessionRow(entry.value[i]),
+                      if (i < entry.value.length - 1) const Divider(height: 1),
+                    ],
+                  ],
+                ),
+              ),
               const SizedBox(height: 14),
             ],
         ],
@@ -129,71 +189,91 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
-  String _dateLabel(DateTime date, DateTime now) {
-    if (_sameDay(date, now)) return 'Today · ${DateFormat('EEE, MMM d').format(date)}';
-    if (_sameDay(date, now.subtract(const Duration(days: 1)))) return 'Yesterday · ${DateFormat('EEE, MMM d').format(date)}';
-    return DateFormat('EEEE, MMM d').format(date);
-  }
+  Widget _heading(BuildContext c, String text) => Text(
+    text,
+    style: Theme.of(c).textTheme.labelMedium?.copyWith(letterSpacing: 1.2),
+  );
 }
 
-class _TodayCard extends StatelessWidget {
-  const _TodayCard({required this.work, required this.workTarget, required this.study, required this.studyTarget, required this.screenBreak});
-  final int work, workTarget, study, studyTarget, screenBreak;
+class _Progress extends StatelessWidget {
+  const _Progress({
+    required this.label,
+    required this.value,
+    required this.target,
+    required this.color,
+  });
+  final String label;
+  final int value, target;
+  final Color color;
   @override
-  Widget build(BuildContext context) {
-    final palette = AppTheme.paletteOf(context);
-    return _Panel(child: Column(children: [
-      _ProgressLine(label: 'Work', value: work, target: workTarget, color: palette.workAccent),
-      const Divider(height: 24),
-      _ProgressLine(label: 'Study', value: study, target: studyTarget, color: palette.studyAccent),
-      const Divider(height: 24),
-      Row(children: [
-        _Dot(color: palette.screenBreakAccent), const SizedBox(width: 10),
-        const Expanded(child: Text('Screen-break')),
-        Text('$screenBreak completed', style: AppTheme.numericLabelStyle(context)),
-      ]),
-    ]));
-  }
-}
-
-class _ProgressLine extends StatelessWidget {
-  const _ProgressLine({required this.label, required this.value, required this.target, required this.color});
-  final String label; final int value, target; final Color color;
-  @override
-  Widget build(BuildContext context) => Row(children: [
-    _Dot(color: color), const SizedBox(width: 10), Expanded(child: Text(label)),
-    Text('$value / $target', style: AppTheme.numericLabelStyle(context)),
-  ]);
+  Widget build(BuildContext context) => Row(
+    children: [
+      _Dot(color),
+      const SizedBox(width: 10),
+      Expanded(child: Text(label)),
+      Text('$value / $target', style: AppTheme.numericLabelStyle(context)),
+    ],
+  );
 }
 
 class _SessionRow extends StatelessWidget {
-  const _SessionRow({required this.session});
+  const _SessionRow(this.session);
   final HistorySession session;
   @override
   Widget build(BuildContext context) {
-    final palette = AppTheme.paletteOf(context);
-    final color = switch (session.category) { HistoryCategory.work => palette.workAccent, HistoryCategory.study => palette.studyAccent, HistoryCategory.screenBreak => palette.screenBreakAccent };
-    final label = switch (session.category) { HistoryCategory.work => 'Work Pomodoro', HistoryCategory.study => 'Study Pomodoro', HistoryCategory.screenBreak => 'Screen-break' };
-    return Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Row(children: [
-      _Dot(color: color), const SizedBox(width: 10), Expanded(child: Text(label)),
-      Text(DateFormat('h:mm a').format(session.completedAt), style: AppTheme.numericLabelStyle(context, fontSize: 13)),
-    ]));
+    final p = AppTheme.paletteOf(context);
+    final color = switch (session.category) {
+      HistoryCategory.work => p.workAccent,
+      HistoryCategory.study => p.studyAccent,
+      HistoryCategory.screenBreak => p.screenBreakAccent,
+    };
+    final label = switch (session.category) {
+      HistoryCategory.work => 'Work Pomodoro',
+      HistoryCategory.study => 'Study Pomodoro',
+      HistoryCategory.screenBreak => 'Screen-break',
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          _Dot(color),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label)),
+          Text(
+            DateFormat('h:mm a').format(session.completedAt),
+            style: AppTheme.numericLabelStyle(context, fontSize: 13),
+          ),
+        ],
+      ),
+    );
   }
 }
 
 class _Dot extends StatelessWidget {
-  const _Dot({required this.color}); final Color color;
+  const _Dot(this.color);
+  final Color color;
   @override
-  Widget build(BuildContext context) => Container(width: 9, height: 9, decoration: BoxDecoration(color: color, shape: BoxShape.circle));
+  Widget build(BuildContext context) => Container(
+    width: 9,
+    height: 9,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
 }
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.child}); final Widget child;
+  const _Panel({required this.child});
+  final Widget child;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: AppTheme.paletteOf(context).surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.paletteOf(context).border)),
-    child: child,
-  );
+  Widget build(BuildContext context) {
+    final p = AppTheme.paletteOf(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.border),
+      ),
+      child: child,
+    );
+  }
 }

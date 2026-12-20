@@ -19,47 +19,76 @@ class PomodoroSettingsValue {
     this.screenBreakMinutes = 20,
     this.themeMode = PomodoroThemeMode.system,
   });
-  final int focusMinutes, shortBreakMinutes, longBreakMinutes;
-  final int pomodorosBeforeLongBreak, workDailyTarget, studyDailyTarget, screenBreakMinutes;
+  final int focusMinutes,
+      shortBreakMinutes,
+      longBreakMinutes,
+      pomodorosBeforeLongBreak,
+      workDailyTarget,
+      studyDailyTarget,
+      screenBreakMinutes;
   final PomodoroThemeMode themeMode;
-
-  PomodoroSettingsValue copyWith({int? focusMinutes, int? shortBreakMinutes, int? longBreakMinutes, int? pomodorosBeforeLongBreak, int? workDailyTarget, int? studyDailyTarget, int? screenBreakMinutes, PomodoroThemeMode? themeMode}) => PomodoroSettingsValue(
-    focusMinutes: focusMinutes ?? this.focusMinutes, shortBreakMinutes: shortBreakMinutes ?? this.shortBreakMinutes,
-    longBreakMinutes: longBreakMinutes ?? this.longBreakMinutes, pomodorosBeforeLongBreak: pomodorosBeforeLongBreak ?? this.pomodorosBeforeLongBreak,
-    workDailyTarget: workDailyTarget ?? this.workDailyTarget, studyDailyTarget: studyDailyTarget ?? this.studyDailyTarget,
-    screenBreakMinutes: screenBreakMinutes ?? this.screenBreakMinutes, themeMode: themeMode ?? this.themeMode,
+  PomodoroSettingsValue copyWith({
+    int? focusMinutes,
+    int? shortBreakMinutes,
+    int? longBreakMinutes,
+    int? pomodorosBeforeLongBreak,
+    int? workDailyTarget,
+    int? studyDailyTarget,
+    int? screenBreakMinutes,
+    PomodoroThemeMode? themeMode,
+  }) => PomodoroSettingsValue(
+    focusMinutes: focusMinutes ?? this.focusMinutes,
+    shortBreakMinutes: shortBreakMinutes ?? this.shortBreakMinutes,
+    longBreakMinutes: longBreakMinutes ?? this.longBreakMinutes,
+    pomodorosBeforeLongBreak:
+        pomodorosBeforeLongBreak ?? this.pomodorosBeforeLongBreak,
+    workDailyTarget: workDailyTarget ?? this.workDailyTarget,
+    studyDailyTarget: studyDailyTarget ?? this.studyDailyTarget,
+    screenBreakMinutes: screenBreakMinutes ?? this.screenBreakMinutes,
+    themeMode: themeMode ?? this.themeMode,
   );
-
   Map<String, Object> toJson() => {
-    'focusMinutes': focusMinutes, 'shortBreakMinutes': shortBreakMinutes, 'longBreakMinutes': longBreakMinutes,
-    'pomodorosBeforeLongBreak': pomodorosBeforeLongBreak, 'workDailyTarget': workDailyTarget,
-    'studyDailyTarget': studyDailyTarget, 'screenBreakMinutes': screenBreakMinutes,
+    'focusMinutes': focusMinutes,
+    'shortBreakMinutes': shortBreakMinutes,
+    'longBreakMinutes': longBreakMinutes,
+    'pomodorosBeforeLongBreak': pomodorosBeforeLongBreak,
+    'workDailyTarget': workDailyTarget,
+    'studyDailyTarget': studyDailyTarget,
+    'screenBreakMinutes': screenBreakMinutes,
     'themeMode': themeMode.name,
   };
-
   factory PomodoroSettingsValue.fromJson(Object? value) {
-    if (value is! Map<String, dynamic> || value['schemaVersion'] != 1 || value['settings'] is! Map<String, dynamic>) {
+    if (value is! Map<String, dynamic> ||
+        value['schemaVersion'] != 1 ||
+        value['settings'] is! Map<String, dynamic>) {
       throw const FormatException('This is not a supported Pomodoro backup.');
     }
     final map = value['settings'] as Map<String, dynamic>;
-    int number(String key, int fallback, int min, int max) {
+    int number(String key, int min, int max) {
       final n = map[key];
-      if (n is! int || n < min || n > max) throw FormatException('Invalid setting: $key');
+      if (n is! int || n < min || n > max) {
+        throw FormatException('Invalid setting: $key');
+      }
       return n;
     }
-    final modeText = map['themeMode'];
-    final mode = PomodoroThemeMode.values.where((e) => e.name == modeText).firstOrNull;
+
+    final mode = PomodoroThemeMode.values
+        .where((e) => e.name == map['themeMode'])
+        .firstOrNull;
     if (mode == null) throw const FormatException('Invalid theme mode.');
     return PomodoroSettingsValue(
-      focusMinutes: number('focusMinutes', 25, 1, 180), shortBreakMinutes: number('shortBreakMinutes', 5, 1, 60),
-      longBreakMinutes: number('longBreakMinutes', 15, 1, 90), pomodorosBeforeLongBreak: number('pomodorosBeforeLongBreak', 4, 1, 12),
-      workDailyTarget: number('workDailyTarget', 6, 1, 30), studyDailyTarget: number('studyDailyTarget', 6, 1, 30),
-      screenBreakMinutes: number('screenBreakMinutes', 20, 1, 180), themeMode: mode,
+      focusMinutes: number('focusMinutes', 1, 180),
+      shortBreakMinutes: number('shortBreakMinutes', 1, 60),
+      longBreakMinutes: number('longBreakMinutes', 1, 90),
+      pomodorosBeforeLongBreak: number('pomodorosBeforeLongBreak', 1, 12),
+      workDailyTarget: number('workDailyTarget', 1, 30),
+      studyDailyTarget: number('studyDailyTarget', 1, 30),
+      screenBreakMinutes: number('screenBreakMinutes', 1, 180),
+      themeMode: mode,
     );
   }
 }
 
-/// Controller/repository boundary for settings and local JSON backup flows.
 class SettingsScreenBinding {
   const SettingsScreenBinding({
     required this.listenable,
@@ -74,13 +103,16 @@ class SettingsScreenBinding {
   final PomodoroSettingsValue Function() readSettings;
   final Future<void> Function(PomodoroSettingsValue) saveSettings;
   final Future<String> Function()? exportBackup;
-  final Future<void> Function(String json)? importBackup;
-  final Future<void> Function()? testBell;
-  final Future<void> Function()? requestAlarmPermissions;
+  final Future<void> Function(String)? importBackup;
+  final Future<void> Function()? testBell, requestAlarmPermissions;
 }
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, this.binding, this.initialSettings = const PomodoroSettingsValue()});
+  const SettingsScreen({
+    super.key,
+    this.binding,
+    this.initialSettings = const PomodoroSettingsValue(),
+  });
   final SettingsScreenBinding? binding;
   final PomodoroSettingsValue initialSettings;
   @override
@@ -88,142 +120,384 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late PomodoroSettingsValue _local;
-  final AudioPlayer _player = AudioPlayer();
+  late PomodoroSettingsValue local;
+  final AudioPlayer player = AudioPlayer();
+  final TextEditingController importController = TextEditingController();
   @override
-  void initState() { super.initState(); _local = widget.initialSettings; widget.binding?.listenable.addListener(_refresh); }
+  void initState() {
+    super.initState();
+    local = widget.initialSettings;
+    widget.binding?.listenable.addListener(refresh);
+  }
+
   @override
   void didUpdateWidget(covariant SettingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.binding?.listenable != widget.binding?.listenable) {
-      oldWidget.binding?.listenable.removeListener(_refresh); widget.binding?.listenable.addListener(_refresh);
+      oldWidget.binding?.listenable.removeListener(refresh);
+      widget.binding?.listenable.addListener(refresh);
     }
   }
+
   @override
-  void dispose() { widget.binding?.listenable.removeListener(_refresh); _player.dispose(); super.dispose(); }
-  void _refresh() { if (mounted) setState(() {}); }
-  PomodoroSettingsValue get _value => widget.binding?.readSettings() ?? _local;
-
-  Future<void> _save(PomodoroSettingsValue next) async {
-    if (widget.binding == null) setState(() => _local = next);
-    await widget.binding?.saveSettings(next);
+  void dispose() {
+    widget.binding?.listenable.removeListener(refresh);
+    player.dispose();
+    importController.dispose();
+    super.dispose();
   }
 
-  String _backupJson(PomodoroSettingsValue settings) => const JsonEncoder.withIndent('  ').convert({
-    'app': 'composite-pomodoro-timer', 'schemaVersion': 1, 'exportedAt': DateTime.now().toUtc().toIso8601String(),
-    'settings': settings.toJson(),
-  });
+  void refresh() {
+    if (mounted) setState(() {});
+  }
 
-  Future<void> _export() async {
-    final json = await (widget.binding?.exportBackup?.call() ?? Future.value(_backupJson(_value)));
+  PomodoroSettingsValue get settings => widget.binding?.readSettings() ?? local;
+  Future<void> save(PomodoroSettingsValue value) async {
+    if (widget.binding == null) setState(() => local = value);
+    await widget.binding?.saveSettings(value);
+  }
+
+  String backup(PomodoroSettingsValue s) => const JsonEncoder.withIndent('  ')
+      .convert({
+        'app': 'composite-pomodoro-timer',
+        'schemaVersion': 1,
+        'exportedAt': DateTime.now().toUtc().toIso8601String(),
+        'settings': s.toJson(),
+      });
+
+  Future<void> export() async {
+    final json =
+        await (widget.binding?.exportBackup?.call() ??
+            Future.value(backup(settings)));
     if (!mounted) return;
-    await showDialog<void>(context: context, builder: (context) => AlertDialog(
-      title: const Text('JSON backup'),
-      content: SizedBox(width: 520, child: SelectableText(json, style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
-      actions: [TextButton(onPressed: () async { await Clipboard.setData(ClipboardData(text: json)); if (context.mounted) Navigator.pop(context); }, child: const Text('Copy JSON')),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
-    ));
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('JSON backup'),
+        content: SizedBox(
+          width: 520,
+          child: SelectableText(
+            json,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: json));
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: const Text('Copy JSON'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
   }
 
-  Future<void> _import() async {
-    final controller = TextEditingController();
-    final json = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Import JSON backup'),
-      content: SizedBox(width: 520, child: TextField(controller: controller, minLines: 8, maxLines: 16,
-        decoration: const InputDecoration(hintText: 'Paste a backup JSON file here', border: OutlineInputBorder()))),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Import'))],
-    ));
-    controller.dispose();
+  Future<void> import() async {
+    final json = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import JSON backup'),
+        content: SizedBox(
+          width: 520,
+          child: TextField(
+            controller: importController,
+            minLines: 8,
+            maxLines: 16,
+            decoration: const InputDecoration(
+              hintText: 'Paste a backup JSON file here',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, importController.text),
+            child: const Text('Import'),
+          ),
+        ],
+      ),
+    );
     if (json == null || json.trim().isEmpty || !mounted) return;
     try {
-      final decoded = jsonDecode(json);
-      final settings = PomodoroSettingsValue.fromJson(decoded);
+      final restored = PomodoroSettingsValue.fromJson(jsonDecode(json));
       if (widget.binding?.importBackup != null) {
         await widget.binding!.importBackup!(json);
       } else {
-        await _save(settings);
+        await save(restored);
       }
-      if (mounted) _message('Backup imported.');
-    } on Object catch (error) { if (mounted) _message('Could not import backup: $error'); }
+      if (mounted) message('Backup imported.');
+    } on Object catch (error) {
+      if (mounted) message('Could not import backup: $error');
+    }
   }
 
-  Future<void> _testBell() async {
-    if (widget.binding?.testBell case final callback?) { await callback(); return; }
-    try { await _player.play(AssetSource('audio/loud_bell.wav')); }
-    on Object { if (mounted) _message('Bell playback is unavailable on this device.'); }
+  Future<void> testBell() async {
+    if (widget.binding?.testBell case final callback?) {
+      await callback();
+      return;
+    }
+    try {
+      await player.play(AssetSource('audio/loud_bell.wav'));
+    } on Object {
+      if (mounted) message('Bell playback is unavailable on this device.');
+    }
   }
 
-  Future<void> _permissions() async {
+  Future<void> permissions() async {
     if (widget.binding?.requestAlarmPermissions case final callback?) {
       await callback();
       return;
     }
     if (!mounted) return;
-    await showDialog<void>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Timer permissions'),
-      content: const Text('On Android, allow notifications and exact alarms so timers can keep time accurately and alert you on schedule. Open system notification and alarm settings from the device settings app if access is disabled.'),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Got it'))],
-    ));
-  }
-
-  void _message(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
-
-  @override
-  Widget build(BuildContext context) {
-    final value = _value;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-        _heading(context, 'TIMER DURATIONS'),
-        _card(context, [
-          _numberSetting(context, 'Focus duration', value.focusMinutes, 1, 180, 'min', (v) => _save(value.copyWith(focusMinutes: v))),
-          _numberSetting(context, 'Short break', value.shortBreakMinutes, 1, 60, 'min', (v) => _save(value.copyWith(shortBreakMinutes: v))),
-          _numberSetting(context, 'Long break', value.longBreakMinutes, 1, 90, 'min', (v) => _save(value.copyWith(longBreakMinutes: v))),
-          _numberSetting(context, 'Pomodoros before long break', value.pomodorosBeforeLongBreak, 1, 12, 'sessions', (v) => _save(value.copyWith(pomodorosBeforeLongBreak: v))),
-          _numberSetting(context, 'Screen-break duration', value.screenBreakMinutes, 1, 180, 'min', (v) => _save(value.copyWith(screenBreakMinutes: v))),
-        ]),
-        const SizedBox(height: 24), _heading(context, 'DAILY TARGETS'),
-        _card(context, [
-          _numberSetting(context, 'Work sessions', value.workDailyTarget, 1, 30, 'per day', (v) => _save(value.copyWith(workDailyTarget: v))),
-          _numberSetting(context, 'Study sessions', value.studyDailyTarget, 1, 30, 'per day', (v) => _save(value.copyWith(studyDailyTarget: v))),
-        ]),
-        const SizedBox(height: 24), _heading(context, 'APPEARANCE'),
-        _card(context, [
-          Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: DropdownButtonFormField<PomodoroThemeMode>(
-            value: value.themeMode, decoration: const InputDecoration(labelText: 'Theme', border: InputBorder.none),
-            items: const [DropdownMenuItem(value: PomodoroThemeMode.system, child: Text('System')), DropdownMenuItem(value: PomodoroThemeMode.light, child: Text('Light')), DropdownMenuItem(value: PomodoroThemeMode.dark, child: Text('Dark'))],
-            onChanged: (mode) { if (mode != null) _save(value.copyWith(themeMode: mode)); },
-          )),
-        ]),
-        const SizedBox(height: 24), _heading(context, 'ALERTS & BACKUP'),
-        _card(context, [
-          _actionRow(context, icon: Icons.notifications_active_outlined, title: 'Timer permissions', subtitle: 'Notifications and exact alarms', onTap: _permissions),
-          const Divider(height: 1),
-          _actionRow(context, icon: Icons.volume_up_outlined, title: 'Test loud bell', subtitle: 'Play the timer completion sound', onTap: _testBell),
-          const Divider(height: 1),
-          _actionRow(context, icon: Icons.file_upload_outlined, title: 'Export JSON backup', subtitle: 'Copy your settings backup', onTap: _export),
-          const Divider(height: 1),
-          _actionRow(context, icon: Icons.file_download_outlined, title: 'Import JSON backup', subtitle: 'Restore settings from JSON', onTap: _import),
-        ]),
-      ]),
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Timer permissions'),
+        content: const Text(
+          'On Android, allow notifications and exact alarms so timers can keep time accurately and alert you on schedule. If access is disabled, open notification and alarm settings from the device settings app.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _heading(BuildContext context, String title) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(title, style: Theme.of(context).textTheme.labelMedium?.copyWith(letterSpacing: 1.1)));
-  Widget _card(BuildContext context, List<Widget> children) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    decoration: BoxDecoration(color: AppTheme.paletteOf(context).surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.paletteOf(context).border)),
-    child: Column(children: children),
+  void message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  @override
+  Widget build(BuildContext context) {
+    final s = settings;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        children: [
+          heading(context, 'TIMER DURATIONS'),
+          card(context, [
+            number(
+              context,
+              'Focus duration',
+              s.focusMinutes,
+              1,
+              180,
+              'min',
+              (v) => save(s.copyWith(focusMinutes: v)),
+            ),
+            number(
+              context,
+              'Short break',
+              s.shortBreakMinutes,
+              1,
+              60,
+              'min',
+              (v) => save(s.copyWith(shortBreakMinutes: v)),
+            ),
+            number(
+              context,
+              'Long break',
+              s.longBreakMinutes,
+              1,
+              90,
+              'min',
+              (v) => save(s.copyWith(longBreakMinutes: v)),
+            ),
+            number(
+              context,
+              'Pomodoros before long break',
+              s.pomodorosBeforeLongBreak,
+              1,
+              12,
+              'sessions',
+              (v) => save(s.copyWith(pomodorosBeforeLongBreak: v)),
+            ),
+            number(
+              context,
+              'Screen-break duration',
+              s.screenBreakMinutes,
+              1,
+              180,
+              'min',
+              (v) => save(s.copyWith(screenBreakMinutes: v)),
+            ),
+          ]),
+          const SizedBox(height: 24),
+          heading(context, 'DAILY TARGETS'),
+          card(context, [
+            number(
+              context,
+              'Work sessions',
+              s.workDailyTarget,
+              1,
+              30,
+              'per day',
+              (v) => save(s.copyWith(workDailyTarget: v)),
+            ),
+            number(
+              context,
+              'Study sessions',
+              s.studyDailyTarget,
+              1,
+              30,
+              'per day',
+              (v) => save(s.copyWith(studyDailyTarget: v)),
+            ),
+          ]),
+          const SizedBox(height: 24),
+          heading(context, 'APPEARANCE'),
+          card(context, [
+            DropdownButtonFormField<PomodoroThemeMode>(
+              initialValue: s.themeMode,
+              decoration: const InputDecoration(
+                labelText: 'Theme',
+                border: InputBorder.none,
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: PomodoroThemeMode.system,
+                  child: Text('System'),
+                ),
+                DropdownMenuItem(
+                  value: PomodoroThemeMode.light,
+                  child: Text('Light'),
+                ),
+                DropdownMenuItem(
+                  value: PomodoroThemeMode.dark,
+                  child: Text('Dark'),
+                ),
+              ],
+              onChanged: (v) {
+                if (v != null) save(s.copyWith(themeMode: v));
+              },
+            ),
+          ]),
+          const SizedBox(height: 24),
+          heading(context, 'ALERTS & BACKUP'),
+          card(context, [
+            action(
+              context,
+              Icons.notifications_active_outlined,
+              'Timer permissions',
+              'Notifications and exact alarms',
+              permissions,
+            ),
+            const Divider(height: 1),
+            action(
+              context,
+              Icons.volume_up_outlined,
+              'Test loud bell',
+              'Play the timer completion sound',
+              testBell,
+            ),
+            const Divider(height: 1),
+            action(
+              context,
+              Icons.file_upload_outlined,
+              'Export JSON backup',
+              'Copy your settings backup',
+              export,
+            ),
+            const Divider(height: 1),
+            action(
+              context,
+              Icons.file_download_outlined,
+              'Import JSON backup',
+              'Restore settings from JSON',
+              import,
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget heading(BuildContext c, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      text,
+      style: Theme.of(c).textTheme.labelMedium?.copyWith(letterSpacing: 1.1),
+    ),
   );
-  Widget _numberSetting(BuildContext context, String title, int value, int min, int max, String unit, ValueChanged<int> onChanged) =>
-    Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
-      Expanded(child: Text(title)),
-      IconButton(tooltip: 'Decrease $title', onPressed: value <= min ? null : () => onChanged(value - 1), icon: const Icon(Icons.remove_circle_outline)),
-      SizedBox(width: 28, child: Text('$value', textAlign: TextAlign.center, style: AppTheme.numericLabelStyle(context))),
-      IconButton(tooltip: 'Increase $title', onPressed: value >= max ? null : () => onChanged(value + 1), icon: const Icon(Icons.add_circle_outline)),
-      SizedBox(width: 66, child: Text(unit, style: Theme.of(context).textTheme.labelSmall)),
-    ]));
-  Widget _actionRow(BuildContext context, {required IconData icon, required String title, required String subtitle, required VoidCallback onTap}) =>
-    ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon), title: Text(title), subtitle: Text(subtitle), trailing: const Icon(Icons.chevron_right), onTap: onTap);
+  Widget card(BuildContext c, List<Widget> children) {
+    final p = AppTheme.paletteOf(c);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(children: children),
+    );
+  }
+
+  Widget number(
+    BuildContext c,
+    String title,
+    int value,
+    int min,
+    int max,
+    String unit,
+    ValueChanged<int> changed,
+  ) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      children: [
+        Expanded(child: Text(title)),
+        IconButton(
+          tooltip: 'Decrease $title',
+          onPressed: value <= min ? null : () => changed(value - 1),
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        SizedBox(
+          width: 28,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            style: AppTheme.numericLabelStyle(c),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Increase $title',
+          onPressed: value >= max ? null : () => changed(value + 1),
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+        SizedBox(
+          width: 66,
+          child: Text(unit, style: Theme.of(c).textTheme.labelSmall),
+        ),
+      ],
+    ),
+  );
+  Widget action(
+    BuildContext c,
+    IconData icon,
+    String title,
+    String subtitle,
+    VoidCallback tap,
+  ) => Material(
+    color: Colors.transparent,
+    child: ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: tap,
+    ),
+  );
 }
