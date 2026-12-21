@@ -109,9 +109,11 @@ class TimerSlotState {
         ? null
         : lastCompletedSessionId ?? this.lastCompletedSessionId,
   );
-  int remainingAt(int now) => status == TimerStatus.running
-      ? ((endAtEpochMs ?? now) - now).clamp(0, 0x7fffffffffffffff)
-      : remainingMsWhenPaused;
+  int remainingAt(int now) {
+    if (status != TimerStatus.running) return remainingMsWhenPaused;
+    final remaining = (endAtEpochMs ?? now) - now;
+    return remaining > 0 ? remaining : 0;
+  }
 }
 
 class SessionRecord {
