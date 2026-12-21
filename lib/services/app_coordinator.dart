@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/session_record.dart' as model;
@@ -193,10 +194,11 @@ class AppCoordinator extends ChangeNotifier {
     if (bridge is AndroidAlarmBridge) {
       await bridge.testBell();
     } else if (bridge is DesktopWebAlarmBridge) {
-      await bridge.notifyCompletion(
-        title: 'Loud Bell Test',
-        body: 'Testing Composite Pomodoro completion bell.',
-      );
+      await bridge.testBell();
+    } else {
+      try {
+        await SystemSound.play(SystemSoundType.alert);
+      } catch (_) {}
     }
   }
 
@@ -362,6 +364,9 @@ class AppCoordinator extends ChangeNotifier {
     _ticker?.cancel();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
+    if (_bridge case final DesktopWebAlarmBridge desktopBridge) {
+      unawaited(desktopBridge.dispose());
+    }
     super.dispose();
   }
 }

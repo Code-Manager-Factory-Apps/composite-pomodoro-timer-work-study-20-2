@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:composite_pomodoro/platform/desktop_web_alarm_bridge.dart';
 import 'package:composite_pomodoro/platform/platform_alarm_bridge.dart';
 import 'package:composite_pomodoro/services/timer_controller.dart';
 
@@ -11,10 +12,30 @@ class FakeClock implements Clock {
   void advance(Duration d) => now += d.inMilliseconds;
 }
 
+class StartTimerCall {
+  const StartTimerCall({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.endAtEpochMs,
+    required this.isScreenBreak,
+    this.completionTitle,
+    this.completionBody,
+  });
+  final String id;
+  final String title;
+  final String body;
+  final int endAtEpochMs;
+  final bool isScreenBreak;
+  final String? completionTitle;
+  final String? completionBody;
+}
+
 class FakeBridge implements PlatformAlarmBridge {
   final StreamController<NativeTimerEvent> controller =
       StreamController.broadcast();
   final List<String> calls = [];
+  final List<StartTimerCall> startCalls = [];
   Map<String, Object?> native = {};
   @override
   Stream<NativeTimerEvent> get events => controller.stream;
@@ -25,8 +46,21 @@ class FakeBridge implements PlatformAlarmBridge {
     required String body,
     required int endAtEpochMs,
     required bool isScreenBreak,
+    String? completionTitle,
+    String? completionBody,
   }) async {
     calls.add('start:$id:$endAtEpochMs');
+    startCalls.add(
+      StartTimerCall(
+        id: id,
+        title: title,
+        body: body,
+        endAtEpochMs: endAtEpochMs,
+        isScreenBreak: isScreenBreak,
+        completionTitle: completionTitle,
+        completionBody: completionBody,
+      ),
+    );
   }
 
   @override
@@ -198,4 +232,79 @@ void main() {
     ); // native initiated stop
     c.dispose();
   });
+
+  test('ongoing notifications use running wording while completion uses complete wording', () async {
+    final clock = FakeClock();
+    final bridge = FakeBridge();
+    final c = TimerController(bridge: bridge, clock: clock);
+    await c.initialize();
+
+    await c.startWork();
+    await c.startStudy();
+    await c.startScreenBreak();
+
+    expect(bridge.startCalls.length, 3);
+
+    final workCall = bridge.startCalls[0];
+    expect(workCall.id, 'work');
+    expect(workCall.title, 'Work focus — running');
+    expect(workCall.body, 'Stay focused · timer running');
+    expect(workCall.completionTitle, 'Work focus complete');
+    expect(workCall.completionBody, 'Your work timer has finished.');
+    expect(workCall.title.toLowerCase(), isNot(contains('complete')));
+    expect(workCall.body.toLowerCase(), isNot(contains('finished')));
+
+    final studyCall = bridge.startCalls[1];
+    expect(studyCall.id, 'study');
+    expect(studyCall.title, 'Study focus — running');
+    expect(studyCall.body, 'Stay focused · timer running');
+    expect(studyCall.completionTitle, 'Study focus complete');
+    expect(studyCall.completionBody, 'Your study timer has finished.');
+
+    final screenCall = bridge.startCalls[2];
+    expect(screenCall.id, 'screenBreak');
+    expect(screenCall.title, '20-20-20 screen break');
+    expect(screenCall.body, 'Screen time running');
+    expect(screenCall.completionTitle, '20-20-20 Eye Break!');
+    expect(
+      screenCall.completionBody,
+      'Look 20 feet (about 6 metres) away for 20 seconds.',
+    );
+
+    c.dispose();
+  });
+
+  test('DesktopWebAlarmBridge notifyCompletion receives completion wording', () async {
+    final clock = FakeClock();
+    final bridge = _RecordingDesktopBridge();
+    final c = TimerController(
+      bridge: bridge,
+      clock: clock,
+      settings: const TimerSettings(focusDuration: Duration(seconds: 10)),
+    );
+    await c.initialize();
+
+    await c.startWork();
+    clock.advance(const Duration(seconds: 10));
+    await c.tick();
+
+    expect(bridge.completions.length, 1);
+    expect(bridge.completions.single.$1, 'Work focus complete');
+    expect(bridge.completions.single.$2, 'Your work timer has finished.');
+
+    c.dispose();
+    await bridge.dispose();
+  });
+}
+
+class _RecordingDesktopBridge extends DesktopWebAlarmBridge {
+  final List<(String, String)> completions = [];
+
+  @override
+  Future<void> notifyCompletion({
+    required String title,
+    required String body,
+  }) async {
+    completions.add((title, body));
+  }
 }

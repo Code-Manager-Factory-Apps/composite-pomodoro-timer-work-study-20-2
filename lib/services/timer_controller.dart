@@ -107,9 +107,11 @@ class TimerSlotState {
     lastCompletedSessionId:
         lastCompletedSessionId ?? this.lastCompletedSessionId,
   );
-  int remainingAt(int now) => status == TimerStatus.running
-      ? ((endAtEpochMs ?? now) - now).clamp(0, 0x7fffffffffffffff)
-      : remainingMsWhenPaused;
+  int remainingAt(int now) {
+    if (status != TimerStatus.running) return remainingMsWhenPaused;
+    final remaining = (endAtEpochMs ?? now) - now;
+    return remaining > 0 ? remaining : 0;
+  }
 }
 
 class SessionRecord {
@@ -342,10 +344,12 @@ class TimerController extends ChangeNotifier {
     if (end > _clock.nowEpochMs()) {
       await _bridge.startTimer(
         id: _idFor(kind),
-        title: '${_name(kind)} ${phase.name} complete',
-        body: _body(kind, phase),
+        title: _ongoingTitle(kind, phase),
+        body: _ongoingBody(kind, phase),
         endAtEpochMs: end,
         isScreenBreak: kind == TimerKind.screenBreak,
+        completionTitle: _completionTitle(kind, phase),
+        completionBody: _completionBody(kind, phase),
       );
     }
   }
@@ -497,8 +501,8 @@ class TimerController extends ChangeNotifier {
     );
     if (_bridge is DesktopWebAlarmBridge) {
       await _bridge.notifyCompletion(
-        title: '${_name(kind)} ${s.phase.name} complete',
-        body: _body(kind, s.phase),
+        title: _completionTitle(kind, s.phase),
+        body: _completionBody(kind, s.phase),
       );
     }
     if (kind != TimerKind.screenBreak && s.phase == TimerPhase.focus) {
@@ -612,7 +616,30 @@ class TimerController extends ChangeNotifier {
     TimerKind.study => 'Study',
     TimerKind.screenBreak => '20-20-20',
   };
-  String _body(TimerKind k, TimerPhase p) =>
+  String _phaseLabel(TimerPhase p) => switch (p) {
+    TimerPhase.focus => 'focus',
+    TimerPhase.shortBreak => 'short break',
+    TimerPhase.longBreak => 'long break',
+    TimerPhase.screenTime => 'screen break',
+    TimerPhase.eyeRest => 'eye rest',
+  };
+  String _ongoingTitle(TimerKind k, TimerPhase p) =>
+      k == TimerKind.screenBreak && p == TimerPhase.screenTime
+      ? '20-20-20 screen break'
+      : '${_name(k)} ${_phaseLabel(p)} — running';
+  String _ongoingBody(TimerKind k, TimerPhase p) {
+    if (k == TimerKind.screenBreak && p == TimerPhase.screenTime) {
+      return 'Screen time running';
+    }
+    return p == TimerPhase.focus
+        ? 'Stay focused · timer running'
+        : 'Take a break · timer running';
+  }
+  String _completionTitle(TimerKind k, TimerPhase p) =>
+      k == TimerKind.screenBreak && p == TimerPhase.screenTime
+      ? '20-20-20 Eye Break!'
+      : '${_name(k)} ${_phaseLabel(p)} complete';
+  String _completionBody(TimerKind k, TimerPhase p) =>
       k == TimerKind.screenBreak && p == TimerPhase.screenTime
       ? 'Look 20 feet (about 6 metres) away for 20 seconds.'
       : 'Your ${_name(k).toLowerCase()} timer has finished.';

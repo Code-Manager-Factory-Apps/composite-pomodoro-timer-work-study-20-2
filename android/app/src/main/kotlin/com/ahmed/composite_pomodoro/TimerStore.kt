@@ -25,6 +25,7 @@ object TimerStore {
         val status: String,
         val title: String,
         val body: String,
+        val completionTitle: String = "",
         val endAtEpochMs: Long,
         val remainingMs: Long,
         val isScreenBreak: Boolean,
@@ -36,6 +37,7 @@ object TimerStore {
             "status" to status,
             "title" to title,
             "body" to body,
+            "completionTitle" to completionTitle,
             "endAtEpochMs" to endAtEpochMs,
             "remainingMs" to remainingMs,
             "isScreenBreak" to isScreenBreak,
@@ -48,6 +50,7 @@ object TimerStore {
             put("status", status)
             put("title", title)
             put("body", body)
+            put("completionTitle", completionTitle)
             put("endAtEpochMs", endAtEpochMs)
             put("remainingMs", remainingMs)
             put("isScreenBreak", isScreenBreak)
@@ -64,6 +67,7 @@ object TimerStore {
                     status = json.optString("status", STATUS_IDLE),
                     title = json.optString("title", ""),
                     body = json.optString("body", ""),
+                    completionTitle = json.optString("completionTitle", ""),
                     endAtEpochMs = json.optLong("endAtEpochMs", 0L),
                     remainingMs = json.optLong("remainingMs", 0L),
                     isScreenBreak = json.optBoolean("isScreenBreak", id == "screenBreak"),

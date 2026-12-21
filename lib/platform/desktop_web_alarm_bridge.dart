@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
+import 'bell_audio_player.dart';
 import 'platform_alarm_bridge.dart';
 import 'web_notifier_stub.dart'
     if (dart.library.js_interop) 'web_notifier_web.dart'
@@ -12,9 +12,9 @@ import 'desktop_notifier_stub.dart'
     as desktop_notifier;
 
 class DesktopWebAlarmBridge implements PlatformAlarmBridge {
-  DesktopWebAlarmBridge({AudioPlayer? player})
-    : _player = player ?? AudioPlayer();
-  final AudioPlayer _player;
+  DesktopWebAlarmBridge({BellAudioPlayer? player})
+    : _player = player ?? BellAudioPlayer();
+  final BellAudioPlayer _player;
   final StreamController<NativeTimerEvent> _events =
       StreamController<NativeTimerEvent>.broadcast();
   @override
@@ -26,6 +26,8 @@ class DesktopWebAlarmBridge implements PlatformAlarmBridge {
     required String body,
     required int endAtEpochMs,
     required bool isScreenBreak,
+    String? completionTitle,
+    String? completionBody,
   }) async {}
   @override
   Future<void> pauseTimer({
@@ -46,14 +48,24 @@ class DesktopWebAlarmBridge implements PlatformAlarmBridge {
     required String body,
   }) async {
     try {
-      await _player.setReleaseMode(ReleaseMode.loop);
-      await _player.play(AssetSource('audio/loud_bell.wav'));
+      await _player.startLoop();
     } catch (_) {}
     if (kIsWeb) {
       await web_notifier.showWebNotification(title, body);
     } else {
       await desktop_notifier.showDesktopNotification(title, body);
     }
+  }
+
+  Future<void> testBell() async {
+    try {
+      await _player.playOnce();
+    } catch (_) {}
+  }
+
+  Future<void> dispose() async {
+    await _player.dispose();
+    await _events.close();
   }
 
   @override

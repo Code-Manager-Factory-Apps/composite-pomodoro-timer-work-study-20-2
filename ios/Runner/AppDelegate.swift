@@ -3,7 +3,7 @@ import UIKit
 import UserNotifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UNUserNotificationCenterDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let notificationChannelName = "com.ahmed.composite_pomodoro/ios_notifications"
   private let timerCategoryId = "POMODORO_TIMER_CATEGORY"
   private let dismissActionId = "DISMISS_ALARM"
@@ -130,23 +130,27 @@ import UserNotifications
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let id = response.notification.request.identifier
-    let actionName: String? = switch response.actionIdentifier {
+    let actionName: String?
+    switch response.actionIdentifier {
     case stopActionId:
-      "stop"
+      actionName = "stop"
     case dismissActionId, UNNotificationDismissActionIdentifier:
-      "dismiss"
+      actionName = "dismiss"
     default:
-      nil
+      actionName = nil
     }
-    if let actionName {
-      notificationChannel?.invokeMethod(
-        "onNativeTimerEvent",
-        arguments: [
-          "id": id,
-          "action": actionName,
-          "completedAtEpochMs": Int(Date().timeIntervalSince1970 * 1000),
-        ]
-      )
+    if let actionName = actionName {
+      let completedAtEpochMs = Int(Date().timeIntervalSince1970 * 1000)
+      DispatchQueue.main.async { [weak self] in
+        self?.notificationChannel?.invokeMethod(
+          "onNativeTimerEvent",
+          arguments: [
+            "id": id,
+            "action": actionName,
+            "completedAtEpochMs": completedAtEpochMs,
+          ]
+        )
+      }
     }
     completionHandler()
   }

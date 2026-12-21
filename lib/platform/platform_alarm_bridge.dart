@@ -27,6 +27,8 @@ abstract interface class PlatformAlarmBridge {
     required String body,
     required int endAtEpochMs,
     required bool isScreenBreak,
+    String? completionTitle,
+    String? completionBody,
   });
   Future<void> pauseTimer({required String id, required int remainingMs});
   Future<void> stopTimer({required String id});
@@ -46,6 +48,8 @@ class NoopAlarmBridge implements PlatformAlarmBridge {
     required String body,
     required int endAtEpochMs,
     required bool isScreenBreak,
+    String? completionTitle,
+    String? completionBody,
   }) async {}
   @override
   Future<void> pauseTimer({

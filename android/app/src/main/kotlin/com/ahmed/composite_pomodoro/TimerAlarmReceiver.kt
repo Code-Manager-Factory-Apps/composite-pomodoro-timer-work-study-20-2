@@ -21,6 +21,10 @@ class TimerAlarmReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE)
             ?: stored?.title
             ?: TimerForegroundService.defaultTitleFor(id)
+        val completionTitle = intent.getStringExtra(EXTRA_COMPLETION_TITLE)
+            ?.takeIf { it.isNotBlank() }
+            ?: stored?.completionTitle?.takeIf { it.isNotBlank() }
+            ?: TimerForegroundService.defaultTitleFor(id)
         val body = intent.getStringExtra(EXTRA_BODY)
             ?: stored?.body
             ?: ""
@@ -34,6 +38,7 @@ class TimerAlarmReceiver : BroadcastReceiver() {
             status = TimerStore.STATUS_RINGING,
             title = title,
             body = body,
+            completionTitle = completionTitle,
             endAtEpochMs = stored?.endAtEpochMs ?: now,
             remainingMs = 0L,
             isScreenBreak = isScreenBreak,
@@ -42,7 +47,7 @@ class TimerAlarmReceiver : BroadcastReceiver() {
         )
         TimerStore.saveTimer(context, completedEntry)
         TimerForegroundService.syncService(context)
-        TimerAlarmSoundService.startAlarm(context, id, title, isScreenBreak)
+        TimerAlarmSoundService.startAlarm(context, id, completionTitle, isScreenBreak)
 
         MainActivity.emitNativeEvent(
             mapOf(
@@ -59,6 +64,7 @@ class TimerAlarmReceiver : BroadcastReceiver() {
         private const val EXTRA_TIMER_ID = "timer_id"
         private const val EXTRA_TITLE = "timer_title"
         private const val EXTRA_BODY = "timer_body"
+        private const val EXTRA_COMPLETION_TITLE = "timer_completion_title"
         private const val EXTRA_IS_SCREEN_BREAK = "is_screen_break"
 
         fun scheduleAlarm(context: Context, entry: TimerStore.NativeTimerEntry) {
@@ -129,6 +135,7 @@ class TimerAlarmReceiver : BroadcastReceiver() {
                 putExtra(EXTRA_TIMER_ID, entry.id)
                 putExtra(EXTRA_TITLE, entry.title)
                 putExtra(EXTRA_BODY, entry.body)
+                putExtra(EXTRA_COMPLETION_TITLE, entry.completionTitle)
                 putExtra(EXTRA_IS_SCREEN_BREAK, entry.isScreenBreak)
             }
             return PendingIntent.getBroadcast(

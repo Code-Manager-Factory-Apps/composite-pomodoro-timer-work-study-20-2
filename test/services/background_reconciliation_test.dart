@@ -41,6 +41,8 @@ class _FakeBridge implements PlatformAlarmBridge {
     required String body,
     required int endAtEpochMs,
     required bool isScreenBreak,
+    String? completionTitle,
+    String? completionBody,
   }) async {
     calls.add('start:$id:$endAtEpochMs');
   }

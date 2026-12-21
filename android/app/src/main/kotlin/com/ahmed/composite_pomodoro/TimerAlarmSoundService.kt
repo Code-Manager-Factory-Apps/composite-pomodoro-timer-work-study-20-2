@@ -183,6 +183,8 @@ class TimerAlarmSoundService : Service() {
 
         val notificationTitle = if (isScreenBreak) {
             "20-20-20 Eye Break!"
+        } else if (title.trim().lowercase().endsWith("complete")) {
+            title
         } else {
             "$title Complete"
         }

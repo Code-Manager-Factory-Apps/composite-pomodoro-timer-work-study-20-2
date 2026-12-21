@@ -76,6 +76,7 @@ class MainActivity : FlutterActivity() {
 
         val title = call.argument<String>("title") ?: TimerForegroundService.defaultTitleFor(id)
         val body = call.argument<String>("body") ?: ""
+        val completionTitle = call.argument<String>("completionTitle") ?: ""
         val isScreenBreak = call.argument<Boolean>("isScreenBreak") ?: (id == "screenBreak")
         val now = System.currentTimeMillis()
 
@@ -88,6 +89,7 @@ class MainActivity : FlutterActivity() {
             status = TimerStore.STATUS_RUNNING,
             title = title,
             body = body,
+            completionTitle = completionTitle,
             endAtEpochMs = endAtEpochMs,
             remainingMs = 0L,
             isScreenBreak = isScreenBreak,

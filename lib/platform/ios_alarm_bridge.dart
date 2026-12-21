@@ -64,6 +64,8 @@ class IosAlarmBridge implements PlatformAlarmBridge {
     required String body,
     required int endAtEpochMs,
     required bool isScreenBreak,
+    String? completionTitle,
+    String? completionBody,
   }) async {
     if (!_isIos) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -73,8 +75,8 @@ class IosAlarmBridge implements PlatformAlarmBridge {
     );
     await _channel.invokeMethod<void>('scheduleNotification', <String, Object>{
       'id': id,
-      'title': title,
-      'body': body,
+      'title': completionTitle ?? title,
+      'body': completionBody ?? body,
       'delaySeconds': delaySeconds,
       'isScreenBreak': isScreenBreak,
     });

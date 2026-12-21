@@ -53,6 +53,8 @@ class AndroidAlarmBridge implements PlatformAlarmBridge {
     required String body,
     required int endAtEpochMs,
     required bool isScreenBreak,
+    String? completionTitle,
+    String? completionBody,
   }) async {
     if (_isAndroid) {
       await _channel.invokeMethod<void>('startTimer', <String, Object>{
@@ -61,6 +63,8 @@ class AndroidAlarmBridge implements PlatformAlarmBridge {
         'body': body,
         'endAtEpochMs': endAtEpochMs,
         'isScreenBreak': isScreenBreak,
+        'completionTitle': ?completionTitle,
+        'completionBody': ?completionBody,
       });
     }
   }

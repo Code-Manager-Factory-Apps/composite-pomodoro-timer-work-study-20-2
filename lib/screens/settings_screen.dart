@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:audioplayers/audioplayers.dart';
+import 'package:composite_pomodoro/platform/bell_audio_player.dart';
 import 'package:composite_pomodoro/theme/app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -121,7 +121,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late PomodoroSettingsValue local;
-  final AudioPlayer player = AudioPlayer();
+  final BellAudioPlayer player = BellAudioPlayer();
   final TextEditingController importController = TextEditingController();
   @override
   void initState() {
@@ -247,7 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
     try {
-      await player.play(AssetSource('audio/loud_bell.wav'));
+      await player.playOnce();
     } on Object {
       if (mounted) message('Bell playback is unavailable on this device.');
     }
