@@ -4,7 +4,7 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F5F0",
-    "theme_color": "#C85A32",
+    "theme_color": "#3D5A80",
     "description": "Work Pomodoro, Study Pomodoro, and 20-20-20 screen-break timer. 100% offline, local-only.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

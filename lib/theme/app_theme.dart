@@ -33,9 +33,9 @@ class PomodoroPalette extends ThemeExtension<PomodoroPalette> {
     border: Color(0xFFE2DDD3),
     inkPrimary: Color(0xFF1C1B19),
     inkSecondary: Color(0xFF5E5A52),
-    workAccent: Color(0xFFC85A32),
+    workAccent: Color(0xFF3D5A80),
     studyAccent: Color(0xFF2F6F5E),
-    screenBreakAccent: Color(0xFF3D5A80),
+    screenBreakAccent: Color(0xFFC85A32),
   );
 
   static const PomodoroPalette dark = PomodoroPalette(
@@ -45,9 +45,9 @@ class PomodoroPalette extends ThemeExtension<PomodoroPalette> {
     border: Color(0xFF322E2A),
     inkPrimary: Color(0xFFF2EFE9),
     inkSecondary: Color(0xFFA8A298),
-    workAccent: Color(0xFFC85A32),
+    workAccent: Color(0xFF3D5A80),
     studyAccent: Color(0xFF2F6F5E),
-    screenBreakAccent: Color(0xFF3D5A80),
+    screenBreakAccent: Color(0xFFC85A32),
   );
 
   /// Soft translucent background tint for a given timer accent.
@@ -99,9 +99,9 @@ class PomodoroPalette extends ThemeExtension<PomodoroPalette> {
 
 /// Editorial light and dark Material 3 themes with tabular numeric typography.
 abstract final class AppTheme {
-  static const Color workAccent = Color(0xFFC85A32);
+  static const Color workAccent = Color(0xFF3D5A80);
   static const Color studyAccent = Color(0xFF2F6F5E);
-  static const Color screenBreakAccent = Color(0xFF3D5A80);
+  static const Color screenBreakAccent = Color(0xFFC85A32);
 
   static const List<FontFeature> tabularFigures = <FontFeature>[
     FontFeature.tabularFigures(),
@@ -169,7 +169,7 @@ abstract final class AppTheme {
       primary: workAccent,
       onPrimary: Colors.white,
       primaryContainer: workAccent.withValues(alpha: isDark ? 0.24 : 0.14),
-      onPrimaryContainer: isDark ? const Color(0xFFFFD8CB) : const Color(0xFF4D1A08),
+      onPrimaryContainer: isDark ? const Color(0xFFD0E0F5) : const Color(0xFF15253B),
       secondary: studyAccent,
       onSecondary: Colors.white,
       secondaryContainer: studyAccent.withValues(alpha: isDark ? 0.24 : 0.14),
@@ -178,7 +178,7 @@ abstract final class AppTheme {
       onTertiary: Colors.white,
       tertiaryContainer:
           screenBreakAccent.withValues(alpha: isDark ? 0.24 : 0.14),
-      onTertiaryContainer: isDark ? const Color(0xFFD0E0F5) : const Color(0xFF15253B),
+      onTertiaryContainer: isDark ? const Color(0xFFFFD8CB) : const Color(0xFF4D1A08),
       error: isDark ? const Color(0xFFE57373) : const Color(0xFFB3261E),
       onError: Colors.white,
       surface: palette.surface,
