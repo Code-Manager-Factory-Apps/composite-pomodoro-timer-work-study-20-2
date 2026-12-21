@@ -130,4 +130,40 @@ void main() {
       );
     },
   );
+
+  test(
+    'settings import accepts the storage export schema and rejects versions',
+    () {
+      final restored = PomodoroSettingsValue.fromJson({
+        'schemaVersion': 1,
+        'settings': {
+          'focusDurationMs': 25 * 60000,
+          'shortBreakDurationMs': 5 * 60000,
+          'longBreakDurationMs': 15 * 60000,
+          'pomodorosPerLongBreak': 4,
+          'workDailyTarget': 7,
+          'studyDailyTarget': 8,
+          'screenBreakDurationMs': 20 * 60000,
+        },
+        'timerSlots': [],
+        'sessions': [],
+      });
+      expect(restored.focusMinutes, 25);
+      expect(restored.workDailyTarget, 7);
+      expect(restored.studyDailyTarget, 8);
+      expect(
+        () => PomodoroSettingsValue.fromJson({
+          'schemaVersion': 99,
+          'settings': const PomodoroSettingsValue().toJson(),
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('Unsupported backup version'),
+          ),
+        ),
+      );
+    },
+  );
 }

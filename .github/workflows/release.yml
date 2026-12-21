@@ -1,0 +1,108 @@
+name: Verify and release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build:
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+          - os: ubuntu-latest
+            platform: android
+          - os: ubuntu-latest
+            platform: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - name: Configure Android release signing
+        if: matrix.platform == 'android'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo 'Missing Android release signing secret: ANDROID_KEYSTORE_BASE64' >&2; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo 'Missing Android release signing secret: ANDROID_KEYSTORE_PASSWORD' >&2; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo 'Missing Android release signing secret: ANDROID_KEY_ALIAS' >&2; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo 'Missing Android release signing secret: ANDROID_KEY_PASSWORD' >&2; exit 1; }
+          signing_file="$RUNNER_TEMP/pomodoro-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$signing_file"
+          test -s "$signing_file" || { echo 'Decoded Android signing keystore is empty.' >&2; rm -f "$signing_file"; exit 1; }
+          echo "ANDROID_KEYSTORE_PATH=$signing_file" >> "$GITHUB_ENV"
+      - name: Build installer
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          case '${{ matrix.platform }}' in
+            android) flutter build apk --release; cp build/app/outputs/flutter-apk/app-release.apk composite-pomodoro-android.apk ;;
+            web) flutter build web --release; tar -czf composite-pomodoro-web.tar.gz -C build web ;;
+            linux) sudo apt-get update; sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libblkid-dev; flutter build linux --release; tar -czf composite-pomodoro-linux.tar.gz -C build/linux/x64/release bundle ;;
+            windows) flutter build windows --release; powershell Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath composite-pomodoro-windows.zip ;;
+            macos) flutter build macos --release; ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/*.app composite-pomodoro-macos.zip ;;
+          esac
+      - name: Remove temporary signing material
+        if: always() && matrix.platform == 'android'
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/pomodoro-release.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.platform }}
+          path: composite-pomodoro-*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: release-assets
+      - name: Create SHA-256 checksums
+        run: cd release-assets && sha256sum composite-pomodoro-* > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*

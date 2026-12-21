@@ -96,9 +96,15 @@ class _CompletionAlarmSheetState extends State<CompletionAlarmSheet>
   Widget build(BuildContext context) {
     final palette = AppTheme.paletteOf(context);
     final bottomPadding = MediaQuery.viewInsetsOf(context).bottom;
+    final breakDescription = widget.breakCtaLabel == null
+        ? 'Focus complete'
+        : 'Focus complete — take a ${widget.breakCtaLabel!.replaceFirst('Start ', '').replaceFirst(' Break', '').toLowerCase()} break';
 
     return Container(
       key: const Key('completion_alarm_sheet'),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .9,
+      ),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -107,189 +113,195 @@ class _CompletionAlarmSheetState extends State<CompletionAlarmSheet>
       padding: EdgeInsets.fromLTRB(24, 16, 24, 24 + bottomPadding),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: palette.border,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Center(
-              child: AnimatedBuilder(
-                animation: _pulseController,
-                builder: (context, child) {
-                  final scale = 1.0 + (_pulseController.value * 0.08);
-                  return Transform.scale(scale: scale, child: child);
-                },
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
                 child: Container(
-                  width: 68,
-                  height: 68,
+                  width: 40,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: palette.softTint(widget.accentColor, alpha: 0.16),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: widget.accentColor.withValues(alpha: 0.45),
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Icon(
-                    widget.isScreenBreak
-                        ? Icons.visibility_outlined
-                        : Icons.notifications_active_rounded,
-                    color: widget.accentColor,
-                    size: 32,
+                    color: palette.border,
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              '${widget.timerTitle} Complete',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${widget.completedPhaseLabel} finished · Alarm ringing',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: palette.inkSecondary,
-                  ),
-            ),
-            if (widget.isScreenBreak) ...[
               const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: palette.softTint(widget.accentColor, alpha: 0.08),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: widget.accentColor.withValues(alpha: 0.25),
+              Center(
+                child: AnimatedBuilder(
+                  animation: _pulseController,
+                  builder: (context, child) {
+                    final scale = 1.0 + (_pulseController.value * 0.08);
+                    return Transform.scale(scale: scale, child: child);
+                  },
+                  child: Container(
+                    width: 68,
+                    height: 68,
+                    decoration: BoxDecoration(
+                      color: palette.softTint(widget.accentColor, alpha: 0.16),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: widget.accentColor.withValues(alpha: 0.45),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Icon(
+                      widget.isScreenBreak
+                          ? Icons.visibility_outlined
+                          : Icons.notifications_active_rounded,
+                      color: widget.accentColor,
+                      size: 32,
+                    ),
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '20-20-20 Eye Break',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            color: widget.accentColor,
-                            fontWeight: FontWeight.w700,
-                          ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                widget.completedPhaseLabel == 'Focus'
+                    ? breakDescription
+                    : widget.isScreenBreak
+                    ? '${widget.timerTitle} complete'
+                    : 'Break complete',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                widget.completedPhaseLabel == 'Focus'
+                    ? 'Alarm ringing'
+                    : '${widget.completedPhaseLabel} finished · Alarm ringing',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: palette.inkSecondary),
+              ),
+              if (widget.isScreenBreak) ...[
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: palette.softTint(widget.accentColor, alpha: 0.08),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: widget.accentColor.withValues(alpha: 0.25),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Look 20 feet / ~6 metres away for 20 seconds',
-                      key: const Key('eye_break_guidance_text'),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (_eyeRestSecondsRemaining == null)
-                      OutlinedButton.icon(
-                        key: const Key('start_eye_rest_button'),
-                        onPressed: _startEyeRestCountdown,
-                        icon: const Icon(Icons.timer_outlined, size: 18),
-                        label: Text(
-                          'Start ${widget.eyeRestDuration.inSeconds}s Eye Rest',
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: widget.accentColor,
-                          side: BorderSide(
-                            color: widget.accentColor.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      )
-                    else
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: palette.border),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              _eyeRestFinished
-                                  ? 'Eye rest complete!'
-                                  : 'Relax your gaze…',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    color: _eyeRestFinished
-                                        ? widget.accentColor
-                                        : palette.inkPrimary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                            Text(
-                              formatTimerDuration(
-                                Duration(seconds: _eyeRestSecondsRemaining ?? 0),
-                              ),
-                              key: const Key('eye_rest_countdown_text'),
-                              style: AppTheme.numericLabelStyle(
-                                context,
-                                fontSize: 18,
-                                color: widget.accentColor,
-                              ),
-                            ),
-                          ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '20-20-20 Eye Break',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: widget.accentColor,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 22),
-            FilledButton.icon(
-              key: const Key('dismiss_bell_button'),
-              onPressed: widget.onDismissBell,
-              icon: const Icon(Icons.notifications_off_rounded, size: 22),
-              label: const Text('Dismiss Bell'),
-              style: FilledButton.styleFrom(
-                backgroundColor: widget.accentColor,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(54),
-                textStyle: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            if (widget.breakCtaLabel != null && widget.onStartBreak != null) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                key: const Key('start_break_cta_button'),
-                onPressed: widget.onStartBreak,
-                icon: const Icon(Icons.coffee_outlined, size: 20),
-                label: Text(widget.breakCtaLabel!),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: widget.accentColor,
-                  side: BorderSide(
-                    color: widget.accentColor.withValues(alpha: 0.45),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Look 20 feet / ~6 metres away for 20 seconds',
+                        key: const Key('eye_break_guidance_text'),
+                        style: Theme.of(context).textTheme.bodyLarge
+                            ?.copyWith(fontWeight: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_eyeRestSecondsRemaining == null)
+                        OutlinedButton.icon(
+                          key: const Key('start_eye_rest_button'),
+                          onPressed: _startEyeRestCountdown,
+                          icon: const Icon(Icons.timer_outlined, size: 18),
+                          label: Text(
+                            'Start ${widget.eyeRestDuration.inSeconds}s Eye Rest',
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: widget.accentColor,
+                            side: BorderSide(
+                              color: widget.accentColor.withValues(alpha: 0.5),
+                            ),
+                          ),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.surface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: palette.border),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                _eyeRestFinished
+                                    ? 'Eye rest complete!'
+                                    : 'Relax your gaze…',
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: _eyeRestFinished
+                                          ? widget.accentColor
+                                          : palette.inkPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                              Text(
+                                formatTimerDuration(
+                                  Duration(
+                                    seconds: _eyeRestSecondsRemaining ?? 0,
+                                  ),
+                                ),
+                                key: const Key('eye_rest_countdown_text'),
+                                style: AppTheme.numericLabelStyle(
+                                  context,
+                                  fontSize: 18,
+                                  color: widget.accentColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-                  minimumSize: const Size.fromHeight(48),
+                ),
+              ],
+              const SizedBox(height: 22),
+              FilledButton.icon(
+                key: const Key('dismiss_bell_button'),
+                onPressed: widget.onDismissBell,
+                icon: const Icon(Icons.notifications_off_rounded, size: 22),
+                label: const Text('Dismiss Bell'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: widget.accentColor,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(54),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+              if (widget.breakCtaLabel != null &&
+                  widget.onStartBreak != null) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const Key('start_break_cta_button'),
+                  onPressed: widget.onStartBreak,
+                  icon: const Icon(Icons.coffee_outlined, size: 20),
+                  label: Text(widget.breakCtaLabel!),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: widget.accentColor,
+                    side: BorderSide(
+                      color: widget.accentColor.withValues(alpha: 0.45),
+                    ),
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

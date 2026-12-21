@@ -58,12 +58,33 @@ class PomodoroSettingsValue {
     'themeMode': themeMode.name,
   };
   factory PomodoroSettingsValue.fromJson(Object? value) {
-    if (value is! Map<String, dynamic> ||
-        value['schemaVersion'] != 1 ||
-        value['settings'] is! Map<String, dynamic>) {
+    if (value is! Map<String, dynamic>) {
       throw const FormatException('This is not a supported Pomodoro backup.');
     }
-    final map = value['settings'] as Map<String, dynamic>;
+    if (value['schemaVersion'] != 1) {
+      throw const FormatException('Unsupported backup version');
+    }
+    if (value['settings'] is! Map) {
+      throw const FormatException('Backup settings must be an object.');
+    }
+    final rawSettings = Map<String, dynamic>.from(value['settings'] as Map);
+    // The local storage exporter uses millisecond fields. The settings-only
+    // editor backup uses minute fields and keeps schemaVersion at the root.
+    final map = rawSettings.containsKey('focusDurationMs')
+        ? <String, dynamic>{
+            'focusMinutes': (rawSettings['focusDurationMs'] as int) ~/ 60000,
+            'shortBreakMinutes':
+                (rawSettings['shortBreakDurationMs'] as int) ~/ 60000,
+            'longBreakMinutes':
+                (rawSettings['longBreakDurationMs'] as int) ~/ 60000,
+            'pomodorosBeforeLongBreak': rawSettings['pomodorosPerLongBreak'],
+            'workDailyTarget': rawSettings['workDailyTarget'],
+            'studyDailyTarget': rawSettings['studyDailyTarget'],
+            'screenBreakMinutes':
+                (rawSettings['screenBreakDurationMs'] as int) ~/ 60000,
+            'themeMode': 'system',
+          }
+        : rawSettings;
     int number(String key, int min, int max) {
       final n = map[key];
       if (n is! int || n < min || n > max) {

@@ -4,6 +4,10 @@ import 'package:composite_pomodoro/theme/app_theme.dart';
 import 'package:composite_pomodoro/widgets/completion_alarm_sheet.dart';
 import 'package:composite_pomodoro/widgets/timer_lane_card.dart';
 import 'package:composite_pomodoro/widgets/timer_ring_display.dart';
+import 'package:composite_pomodoro/platform/android_alarm_bridge.dart';
+import 'package:composite_pomodoro/platform/desktop_web_alarm_bridge.dart';
+import 'package:composite_pomodoro/platform/platform_alarm_bridge.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Immutable view-model for a single timer lane on [TimersScreen].
@@ -21,6 +25,7 @@ class TimerLaneViewModel {
     this.dailyTarget,
     this.isScreenBreak = false,
     this.breakCtaLabel,
+    this.focusesInCycle = 0,
   });
 
   final String id;
@@ -34,6 +39,7 @@ class TimerLaneViewModel {
   final int? dailyTarget;
   final bool isScreenBreak;
   final String? breakCtaLabel;
+  final int focusesInCycle;
 
   bool get isActive => status != TimerLaneStatus.idle;
 
@@ -48,6 +54,7 @@ class TimerLaneViewModel {
     int? dailyTarget,
     bool? isScreenBreak,
     String? breakCtaLabel,
+    int? focusesInCycle,
   }) {
     return TimerLaneViewModel(
       id: id,
@@ -61,6 +68,7 @@ class TimerLaneViewModel {
       dailyTarget: dailyTarget ?? this.dailyTarget,
       isScreenBreak: isScreenBreak ?? this.isScreenBreak,
       breakCtaLabel: breakCtaLabel ?? this.breakCtaLabel,
+      focusesInCycle: focusesInCycle ?? this.focusesInCycle,
     );
   }
 }
@@ -119,6 +127,10 @@ class _TimersScreenState extends State<TimersScreen> {
   late String _focusedLaneId;
   Timer? _ticker;
   String? _openAlarmLaneId;
+  late final PlatformAlarmBridge _alarmBridge =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      ? AndroidAlarmBridge()
+      : DesktopWebAlarmBridge();
 
   @override
   void initState() {
@@ -144,6 +156,9 @@ class _TimersScreenState extends State<TimersScreen> {
   void dispose() {
     widget.binding?.listenable.removeListener(_handleExternalUpdate);
     _ticker?.cancel();
+    if (_alarmBridge is DesktopWebAlarmBridge) {
+      unawaited(_alarmBridge.dispose());
+    }
     super.dispose();
   }
 
@@ -203,8 +218,9 @@ class _TimersScreenState extends State<TimersScreen> {
       _ticker = null;
       return;
     }
-    final hasRunning =
-        _localLanes.any((lane) => lane.status == TimerLaneStatus.running);
+    final hasRunning = _localLanes.any(
+      (lane) => lane.status == TimerLaneStatus.running,
+    );
     if (hasRunning && _ticker == null) {
       _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
     } else if (!hasRunning && _ticker != null) {
@@ -217,26 +233,50 @@ class _TimersScreenState extends State<TimersScreen> {
     if (!mounted) return;
     var anyCompleted = false;
     setState(() {
-      _localLanes = _localLanes.map((lane) {
-        if (lane.status != TimerLaneStatus.running) return lane;
-        final nextRemaining = lane.remaining - const Duration(seconds: 1);
-        if (nextRemaining <= Duration.zero) {
-          anyCompleted = true;
-          final incremented =
-              lane.phaseLabel == 'Focus' && !lane.isScreenBreak
+      _localLanes = _localLanes
+          .map((lane) {
+            if (lane.status != TimerLaneStatus.running) return lane;
+            final nextRemaining = lane.remaining - const Duration(seconds: 1);
+            if (nextRemaining <= Duration.zero) {
+              anyCompleted = true;
+              final incremented =
+                  lane.phaseLabel == 'Focus' && !lane.isScreenBreak
                   ? lane.completedToday + 1
                   : lane.completedToday;
-          return lane.copyWith(
-            status: TimerLaneStatus.ringing,
-            remaining: Duration.zero,
-            completedToday: incremented,
-          );
-        }
-        return lane.copyWith(remaining: nextRemaining);
-      }).toList(growable: false);
+              final focusesInCycle =
+                  lane.phaseLabel == 'Focus' && !lane.isScreenBreak
+                  ? lane.focusesInCycle + 1
+                  : lane.focusesInCycle;
+              return lane.copyWith(
+                status: TimerLaneStatus.ringing,
+                remaining: Duration.zero,
+                completedToday: incremented,
+                focusesInCycle: focusesInCycle,
+                breakCtaLabel: focusesInCycle >= 4
+                    ? 'Start 15m Long Break'
+                    : lane.breakCtaLabel,
+              );
+            }
+            return lane.copyWith(remaining: nextRemaining);
+          })
+          .toList(growable: false);
     });
     _syncTicker();
     if (anyCompleted) {
+      for (final lane in _lanes.where(
+        (lane) => lane.status == TimerLaneStatus.ringing,
+      )) {
+        if (_alarmBridge is DesktopWebAlarmBridge) {
+          unawaited(
+            _alarmBridge.notifyCompletion(
+              title: '${lane.title} ${lane.phaseLabel} complete',
+              body: lane.isScreenBreak
+                  ? 'Look 20 feet (about 6 metres) away for 20 seconds.'
+                  : 'Your ${lane.title.toLowerCase()} timer has finished.',
+            ),
+          );
+        }
+      }
       _checkRingingAlarm();
     }
   }
@@ -271,7 +311,11 @@ class _TimersScreenState extends State<TimersScreen> {
           completedPhaseLabel: lane.phaseLabel,
           accentColor: accent,
           isScreenBreak: lane.isScreenBreak,
-          breakCtaLabel: lane.isScreenBreak ? null : lane.breakCtaLabel,
+          breakCtaLabel: lane.isScreenBreak
+              ? null
+              : lane.phaseLabel == 'Focus'
+              ? lane.breakCtaLabel
+              : 'Start next focus',
           onDismissBell: () {
             Navigator.of(sheetContext).pop();
             _dismissAlarm(lane.id);
@@ -280,7 +324,11 @@ class _TimersScreenState extends State<TimersScreen> {
               ? null
               : () {
                   Navigator.of(sheetContext).pop();
-                  _startBreak(lane.id);
+                  if (lane.phaseLabel == 'Focus') {
+                    _startBreak(lane.id);
+                  } else {
+                    _startNextFocus(lane.id);
+                  }
                 },
         );
       },
@@ -339,6 +387,7 @@ class _TimersScreenState extends State<TimersScreen> {
     switch (lane.status) {
       case TimerLaneStatus.idle:
       case TimerLaneStatus.paused:
+        _scheduleLocalAlarm(lane);
         setState(() {
           _updateLocalLane(
             lane.id,
@@ -347,6 +396,12 @@ class _TimersScreenState extends State<TimersScreen> {
         });
         _syncTicker();
       case TimerLaneStatus.running:
+        unawaited(
+          _alarmBridge.pauseTimer(
+            id: lane.id,
+            remainingMs: lane.remaining.inMilliseconds,
+          ),
+        );
         setState(() {
           _updateLocalLane(
             lane.id,
@@ -364,9 +419,12 @@ class _TimersScreenState extends State<TimersScreen> {
       widget.binding!.onReset(laneId);
       return;
     }
+    unawaited(_alarmBridge.stopTimer(id: laneId));
     setState(() {
       _updateLocalLane(laneId, (l) {
-        final defaultTotal = l.isScreenBreak ? _defaultScreenBreak : _defaultFocus;
+        final defaultTotal = l.isScreenBreak
+            ? _defaultScreenBreak
+            : _defaultFocus;
         return l.copyWith(
           status: TimerLaneStatus.idle,
           phaseLabel: l.isScreenBreak ? 'Screen Time' : 'Focus',
@@ -407,12 +465,32 @@ class _TimersScreenState extends State<TimersScreen> {
   }
 
   void _dismissAlarm(String laneId) {
+    final lane = _lanes.firstWhere((item) => item.id == laneId);
     _openAlarmLaneId = null;
     if (widget.binding != null) {
       widget.binding!.onDismissAlarm(laneId);
       return;
     }
-    _resetLane(laneId);
+    unawaited(_alarmBridge.dismissAlarm(id: laneId));
+    if (lane.isScreenBreak) {
+      _resetLane(laneId);
+      return;
+    }
+    final focusJustFinished = lane.phaseLabel == 'Focus';
+    final nextPhase = focusJustFinished ? 'Short Break' : 'Focus';
+    final nextDuration = focusJustFinished ? _defaultBreak : _defaultFocus;
+    setState(() {
+      _updateLocalLane(
+        laneId,
+        (current) => current.copyWith(
+          status: TimerLaneStatus.idle,
+          phaseLabel: nextPhase,
+          remaining: nextDuration,
+          total: nextDuration,
+        ),
+      );
+    });
+    _syncTicker();
   }
 
   void _startBreak(String laneId) {
@@ -421,18 +499,69 @@ class _TimersScreenState extends State<TimersScreen> {
       widget.binding!.onStartBreak?.call(laneId);
       return;
     }
+    unawaited(_alarmBridge.dismissAlarm(id: laneId));
+    final currentLane = _lanes.firstWhere((item) => item.id == laneId);
+    final isLong = currentLane.breakCtaLabel?.contains('Long') ?? false;
+    final breakDuration = isLong ? const Duration(minutes: 15) : _defaultBreak;
+    final breakPhase = isLong ? 'Long Break' : 'Short Break';
+    _scheduleLocalAlarm(
+      currentLane.copyWith(phaseLabel: breakPhase, remaining: breakDuration),
+    );
     setState(() {
       _updateLocalLane(
         laneId,
         (l) => l.copyWith(
           status: TimerLaneStatus.running,
-          phaseLabel: 'Short Break',
-          remaining: _defaultBreak,
-          total: _defaultBreak,
+          phaseLabel: breakPhase,
+          remaining: breakDuration,
+          total: breakDuration,
+          breakCtaLabel: 'Start 5m Short Break',
+          focusesInCycle: isLong ? 0 : currentLane.focusesInCycle,
         ),
       );
     });
     _syncTicker();
+  }
+
+  void _startNextFocus(String laneId) {
+    _openAlarmLaneId = null;
+    if (widget.binding != null) {
+      widget.binding!.onStart(laneId);
+      return;
+    }
+    unawaited(_alarmBridge.dismissAlarm(id: laneId));
+    final lane = _lanes.firstWhere((item) => item.id == laneId);
+    _scheduleLocalAlarm(
+      lane.copyWith(phaseLabel: 'Focus', remaining: _defaultFocus),
+    );
+    setState(() {
+      _updateLocalLane(
+        laneId,
+        (l) => l.copyWith(
+          status: TimerLaneStatus.running,
+          phaseLabel: 'Focus',
+          remaining: _defaultFocus,
+          total: _defaultFocus,
+        ),
+      );
+    });
+    _syncTicker();
+  }
+
+  void _scheduleLocalAlarm(TimerLaneViewModel lane) {
+    unawaited(
+      _alarmBridge.startTimer(
+        id: lane.id,
+        title: '${lane.title} ${lane.phaseLabel} complete',
+        body: lane.isScreenBreak
+            ? 'Look 20 feet (about 6 metres) away for 20 seconds.'
+            : 'Your ${lane.title.toLowerCase()} timer has finished.',
+        endAtEpochMs:
+            DateTime.now().millisecondsSinceEpoch +
+            lane.remaining.inMilliseconds,
+        isScreenBreak: lane.isScreenBreak,
+      ),
+    );
   }
 
   void _updateLocalLane(
@@ -532,28 +661,28 @@ class _TimersScreenState extends State<TimersScreen> {
               spacing: 8,
               runSpacing: 8,
               alignment: WrapAlignment.center,
-              children: concurrentActive.map((lane) {
-                final chipAccent = _accentFor(context, lane);
-                return ActionChip(
-                  key: Key('concurrent_chip_${lane.id}'),
-                  avatar: Icon(
-                    _iconFor(lane),
-                    size: 16,
-                    color: chipAccent,
-                  ),
-                  label: Text(
-                    '${lane.title} · ${formatTimerDuration(lane.remaining)}',
-                    style: AppTheme.numericLabelStyle(
-                      context,
-                      fontSize: 12.5,
-                      color: palette.inkPrimary,
-                    ),
-                  ),
-                  backgroundColor: palette.softTint(chipAccent, alpha: 0.1),
-                  side: BorderSide(color: chipAccent.withValues(alpha: 0.35)),
-                  onPressed: () => _focusLane(lane.id),
-                );
-              }).toList(growable: false),
+              children: concurrentActive
+                  .map((lane) {
+                    final chipAccent = _accentFor(context, lane);
+                    return ActionChip(
+                      key: Key('concurrent_chip_${lane.id}'),
+                      avatar: Icon(_iconFor(lane), size: 16, color: chipAccent),
+                      label: Text(
+                        '${lane.title} · ${formatTimerDuration(lane.remaining)}',
+                        style: AppTheme.numericLabelStyle(
+                          context,
+                          fontSize: 12.5,
+                          color: palette.inkPrimary,
+                        ),
+                      ),
+                      backgroundColor: palette.softTint(chipAccent, alpha: 0.1),
+                      side: BorderSide(
+                        color: chipAccent.withValues(alpha: 0.35),
+                      ),
+                      onPressed: () => _focusLane(lane.id),
+                    );
+                  })
+                  .toList(growable: false),
             ),
           ],
         ],
@@ -574,9 +703,8 @@ class _TimersScreenState extends State<TimersScreen> {
           padding: const EdgeInsets.only(left: 4, bottom: 12),
           child: Text(
             'Timers',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: palette.inkSecondary,
-                ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: palette.inkSecondary),
           ),
         ),
         for (var i = 0; i < lanes.length; i++) ...[

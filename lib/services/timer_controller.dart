@@ -235,8 +235,13 @@ class TimerController extends ChangeNotifier {
   }
 
   Future<void> start(TimerKind kind) async {
+    final current = stateFor(kind);
     final phase = kind == TimerKind.screenBreak
         ? TimerPhase.screenTime
+        : current.status == TimerStatus.idle &&
+              (current.phase == TimerPhase.shortBreak ||
+                  current.phase == TimerPhase.longBreak)
+        ? current.phase
         : TimerPhase.focus;
     final id = '${_idFor(kind)}-${_clock.nowEpochMs()}-${_idCounter++}';
     await _begin(
@@ -250,6 +255,49 @@ class TimerController extends ChangeNotifier {
   Future<void> startWork() => start(TimerKind.work);
   Future<void> startStudy() => start(TimerKind.study);
   Future<void> startScreenBreak() => start(TimerKind.screenBreak);
+
+  TimerPhase nextBreakPhase(TimerKind kind) {
+    final state = stateFor(kind);
+    return state.completedFocusInCycle >= _settings.longBreakEvery
+        ? TimerPhase.longBreak
+        : TimerPhase.shortBreak;
+  }
+
+  Future<void> startBreak(TimerKind kind) async {
+    final state = stateFor(kind);
+    if (kind == TimerKind.screenBreak ||
+        state.status != TimerStatus.ringing ||
+        state.phase != TimerPhase.focus) {
+      return;
+    }
+    await _bridge.dismissAlarm(id: _idFor(kind));
+    final breakPhase = nextBreakPhase(kind);
+    final count = state.completedFocusInCycle;
+    await _begin(
+      kind,
+      breakPhase,
+      _settings.durationFor(breakPhase).inMilliseconds,
+    );
+    await _setSlot(
+      kind,
+      stateFor(kind).copyWith(
+        completedFocusInCycle: count >= _settings.longBreakEvery ? 0 : count,
+      ),
+    );
+  }
+
+  Future<void> startNextFocus(TimerKind kind) async {
+    final state = stateFor(kind);
+    if (kind == TimerKind.screenBreak ||
+        state.status != TimerStatus.ringing ||
+        (state.phase != TimerPhase.shortBreak &&
+            state.phase != TimerPhase.longBreak)) {
+      return;
+    }
+    await _bridge.dismissAlarm(id: _idFor(kind));
+    await start(kind);
+  }
+
   Future<void> _begin(
     TimerKind kind,
     TimerPhase phase,
@@ -306,7 +354,6 @@ class TimerController extends ChangeNotifier {
 
   Future<void> stop(TimerKind kind) async {
     await _bridge.stopTimer(id: _idFor(kind));
-    await _bridge.dismissAlarm(id: _idFor(kind));
     await _setSlot(
       kind,
       TimerSlotState(
@@ -327,12 +374,19 @@ class TimerController extends ChangeNotifier {
         _settings.eyeRestDuration.inMilliseconds,
       );
     } else {
+      final nextPhase =
+          kind != TimerKind.screenBreak && s.phase == TimerPhase.focus
+          ? nextBreakPhase(kind)
+          : TimerPhase.focus;
       await _setSlot(
         kind,
         s.copyWith(
           status: TimerStatus.idle,
+          phase: nextPhase,
           clearEnd: true,
-          remainingMsWhenPaused: 0,
+          remainingMsWhenPaused: _settings
+              .durationFor(nextPhase)
+              .inMilliseconds,
           clearSessionId: true,
         ),
       );
@@ -366,7 +420,10 @@ class TimerController extends ChangeNotifier {
         ),
       );
     }
-    await _bridge.dismissAlarm(id: _idFor(kind));
+    final focusCount =
+        kind != TimerKind.screenBreak && s.phase == TimerPhase.focus
+        ? s.completedFocusInCycle + 1
+        : s.completedFocusInCycle;
     await _setSlot(
       kind,
       s.copyWith(
@@ -374,6 +431,7 @@ class TimerController extends ChangeNotifier {
         clearEnd: true,
         remainingMsWhenPaused: 0,
         lastCompletedSessionId: sid,
+        completedFocusInCycle: focusCount,
       ),
     );
     if (_bridge is DesktopWebAlarmBridge) {
@@ -382,22 +440,7 @@ class TimerController extends ChangeNotifier {
         body: _body(kind, s.phase),
       );
     }
-    if (kind != TimerKind.screenBreak && s.phase == TimerPhase.focus) {
-      final count = s.completedFocusInCycle + 1;
-      final isLong = count >= _settings.longBreakEvery;
-      final phase = isLong ? TimerPhase.longBreak : TimerPhase.shortBreak;
-      await _setSlot(
-        kind,
-        s.copyWith(
-          status: TimerStatus.idle,
-          phase: phase,
-          completedFocusInCycle: isLong ? 0 : count,
-          clearEnd: true,
-          clearSessionId: true,
-        ),
-      );
-      await _begin(kind, phase, _settings.durationFor(phase).inMilliseconds);
-    }
+    // Keep the completed phase ringing until the user chooses the next phase.
   }
 
   Future<void> handleNativeEvent(NativeTimerEvent e) async {

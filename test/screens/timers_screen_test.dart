@@ -106,8 +106,9 @@ void main() {
         expect(find.text('24:58'), findsOneWidget);
 
         // Start Screen-break concurrently (focuses Screen-break; Work becomes concurrent chip).
-        await tester
-            .ensureVisible(find.byKey(const Key('lane_action_screenBreak')));
+        await tester.ensureVisible(
+          find.byKey(const Key('lane_action_screenBreak')),
+        );
         await tester.tap(find.byKey(const Key('lane_action_screenBreak')));
         await tester.pump();
 
@@ -115,7 +116,9 @@ void main() {
         expect(find.byKey(const Key('concurrent_chip_work')), findsOneWidget);
 
         // Tap Work concurrent chip to focus Work again, then Pause and Resume.
-        await tester.ensureVisible(find.byKey(const Key('concurrent_chip_work')));
+        await tester.ensureVisible(
+          find.byKey(const Key('concurrent_chip_work')),
+        );
         await tester.tap(find.byKey(const Key('concurrent_chip_work')));
         await tester.pump();
 
@@ -232,68 +235,123 @@ void main() {
       },
     );
 
-    testWidgets(
-      'completion sheet for Work Pomodoro offers break launch CTA',
-      (tester) async {
-        await tester.pumpWidget(
-          _wrapScreen(
-            const TimersScreen(
-              initialFocusedLaneId: 'work',
-              initialLanes: [
-                TimerLaneViewModel(
-                  id: 'work',
-                  title: 'Work Pomodoro',
-                  subtitle: '25 min focus · 5 min break',
-                  phaseLabel: 'Focus',
-                  status: TimerLaneStatus.running,
-                  remaining: Duration(seconds: 1),
-                  total: Duration(minutes: 25),
-                  completedToday: 2,
-                  dailyTarget: 6,
-                  breakCtaLabel: 'Start 5m Short Break',
-                ),
-                TimerLaneViewModel(
-                  id: 'study',
-                  title: 'Study Pomodoro',
-                  subtitle: '25 min focus · 5 min break',
-                  phaseLabel: 'Focus',
-                  status: TimerLaneStatus.idle,
-                  remaining: Duration(minutes: 25),
-                  total: Duration(minutes: 25),
-                  completedToday: 0,
-                  dailyTarget: 6,
-                  breakCtaLabel: 'Start 5m Short Break',
-                ),
-                TimerLaneViewModel(
-                  id: 'screenBreak',
-                  title: 'Screen-break 20-20-20',
-                  subtitle: '20 min screen time · Eye-care reminder',
-                  phaseLabel: 'Screen Time',
-                  status: TimerLaneStatus.idle,
-                  remaining: Duration(minutes: 20),
-                  total: Duration(minutes: 20),
-                  completedToday: 0,
-                  dailyTarget: null,
-                  isScreenBreak: true,
-                ),
-              ],
-            ),
+    testWidgets('completion sheet for Work Pomodoro offers break launch CTA', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrapScreen(
+          const TimersScreen(
+            initialFocusedLaneId: 'work',
+            initialLanes: [
+              TimerLaneViewModel(
+                id: 'work',
+                title: 'Work Pomodoro',
+                subtitle: '25 min focus · 5 min break',
+                phaseLabel: 'Focus',
+                status: TimerLaneStatus.running,
+                remaining: Duration(seconds: 1),
+                total: Duration(minutes: 25),
+                completedToday: 2,
+                dailyTarget: 6,
+                breakCtaLabel: 'Start 5m Short Break',
+              ),
+              TimerLaneViewModel(
+                id: 'study',
+                title: 'Study Pomodoro',
+                subtitle: '25 min focus · 5 min break',
+                phaseLabel: 'Focus',
+                status: TimerLaneStatus.idle,
+                remaining: Duration(minutes: 25),
+                total: Duration(minutes: 25),
+                completedToday: 0,
+                dailyTarget: 6,
+                breakCtaLabel: 'Start 5m Short Break',
+              ),
+              TimerLaneViewModel(
+                id: 'screenBreak',
+                title: 'Screen-break 20-20-20',
+                subtitle: '20 min screen time · Eye-care reminder',
+                phaseLabel: 'Screen Time',
+                status: TimerLaneStatus.idle,
+                remaining: Duration(minutes: 20),
+                total: Duration(minutes: 20),
+                completedToday: 0,
+                dailyTarget: null,
+                isScreenBreak: true,
+              ),
+            ],
           ),
-        );
+        ),
+      );
 
-        await tester.pump(const Duration(seconds: 1));
-        await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 250));
 
-        expect(find.byKey(const Key('completion_alarm_sheet')), findsOneWidget);
-        expect(find.text('Start 5m Short Break'), findsOneWidget);
-        expect(find.text('3/6'), findsOneWidget);
+      expect(find.byKey(const Key('completion_alarm_sheet')), findsOneWidget);
+      expect(find.text('Start 5m Short Break'), findsOneWidget);
+      expect(find.text('3/6'), findsOneWidget);
 
-        await tester.tap(find.byKey(const Key('start_break_cta_button')));
-        await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('start_break_cta_button')));
+      await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('completion_alarm_sheet')), findsNothing);
-        expect(find.text('05:00'), findsOneWidget);
-      },
-    );
+      expect(find.byKey(const Key('completion_alarm_sheet')), findsNothing);
+      expect(find.text('05:00'), findsOneWidget);
+    });
+
+    testWidgets('break completion offers next focus and never a break CTA', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrapScreen(
+          const TimersScreen(
+            initialLanes: [
+              TimerLaneViewModel(
+                id: 'work',
+                title: 'Work Pomodoro',
+                subtitle: '25 min focus · 5 min break',
+                phaseLabel: 'Short Break',
+                status: TimerLaneStatus.ringing,
+                remaining: Duration.zero,
+                total: Duration(minutes: 5),
+                completedToday: 1,
+                dailyTarget: 6,
+                breakCtaLabel: 'Start 5m Short Break',
+              ),
+              TimerLaneViewModel(
+                id: 'study',
+                title: 'Study Pomodoro',
+                subtitle: '25 min focus · 5 min break',
+                phaseLabel: 'Focus',
+                status: TimerLaneStatus.idle,
+                remaining: Duration(minutes: 25),
+                total: Duration(minutes: 25),
+                completedToday: 0,
+                dailyTarget: 6,
+                breakCtaLabel: 'Start 5m Short Break',
+              ),
+              TimerLaneViewModel(
+                id: 'screenBreak',
+                title: 'Screen-break 20-20-20',
+                subtitle: '20 min screen time · Eye-care reminder',
+                phaseLabel: 'Screen Time',
+                status: TimerLaneStatus.idle,
+                remaining: Duration(minutes: 20),
+                total: Duration(minutes: 20),
+                completedToday: 0,
+                isScreenBreak: true,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Start next focus'), findsOneWidget);
+      expect(find.text('Start 5m Short Break'), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('start_break_cta_button')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const Key('start_break_cta_button')));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('25:00'), findsOneWidget);
+    });
   });
 }

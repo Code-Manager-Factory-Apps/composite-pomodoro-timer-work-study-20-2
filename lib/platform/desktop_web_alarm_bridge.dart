@@ -56,6 +56,8 @@ class DesktopWebAlarmBridge implements PlatformAlarmBridge {
     }
   }
 
+  Future<void> dispose() => _player.dispose();
+
   @override
   Future<Map<String, Object?>> syncNativeState() async => <String, Object?>{};
 }
