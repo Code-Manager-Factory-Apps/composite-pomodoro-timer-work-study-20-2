@@ -127,6 +127,37 @@ void main() {
   });
 
   test(
+    'focus completion stays ringing until the explicit break action',
+    () async {
+      final clock = FakeClock();
+      final c = TimerController(
+        bridge: FakeBridge(),
+        clock: clock,
+        settings: const TimerSettings(
+          focusDuration: Duration(seconds: 1),
+          shortBreakDuration: Duration(minutes: 5),
+        ),
+      );
+      await c.initialize();
+      await c.startWork();
+      clock.advance(const Duration(seconds: 1));
+      await c.tick();
+
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.ringing);
+      expect(c.remainingMs(TimerKind.work), 0);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.shortBreak);
+
+      await c.startBreak(TimerKind.work);
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.running);
+      expect(
+        c.remainingMs(TimerKind.work),
+        const Duration(minutes: 5).inMilliseconds,
+      );
+      c.dispose();
+    },
+  );
+
+  test(
     'screen completion has no target and can begin 20 second eye rest',
     () async {
       final clock = FakeClock();

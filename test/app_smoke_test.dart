@@ -1,11 +1,72 @@
+import 'package:composite_pomodoro/main.dart';
 import 'package:composite_pomodoro/app.dart';
 import 'package:composite_pomodoro/screens/downloads_dialog.dart';
 import 'package:composite_pomodoro/screens/timers_screen.dart';
 import 'package:composite_pomodoro/widgets/timer_lane_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:composite_pomodoro/models/timer_settings.dart' as stored;
+import 'package:composite_pomodoro/models/session_record.dart' as stored;
+import 'package:composite_pomodoro/models/timer_kind.dart' as stored;
+import 'package:composite_pomodoro/platform/platform_alarm_bridge.dart';
+import 'package:composite_pomodoro/services/app_coordinator.dart';
+import 'package:composite_pomodoro/storage/pomodoro_repository.dart';
+import 'package:composite_pomodoro/storage/tier1_local_storage.dart';
 
 void main() {
+  testWidgets('production entry launches the live persisted timer binding', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = Tier1LocalStorage();
+    await PomodoroRepository(storage).saveSettings(
+      const stored.TimerSettings(focusDuration: Duration(minutes: 20)),
+    );
+    final coordinator = AppCoordinator(
+      storage: storage,
+      bridge: NoopAlarmBridge(),
+    );
+    addTearDown(coordinator.dispose);
+
+    await tester.pumpWidget(PomodoroEntryPoint(coordinator: coordinator));
+    await tester.pumpAndSettle();
+
+    expect(coordinator.initialized, isTrue);
+    expect(coordinator.persistenceListenerAttached, isTrue);
+    expect(find.byKey(const Key('live_timer_entry')), findsOneWidget);
+    final lanes = coordinator.timersBinding.readLanes();
+    expect(
+      lanes.firstWhere((lane) => lane.id == 'work').total,
+      const Duration(minutes: 20),
+    );
+    await coordinator.repository.recordCompletedSession(
+      stored.SessionRecord(
+        id: 'persisted-focus',
+        kind: stored.TimerKind.work,
+        completedAtEpochMs: DateTime.now().millisecondsSinceEpoch,
+        durationSeconds: 20 * 60,
+      ),
+    );
+    final backup = await coordinator.settingsBinding.exportBackup!.call();
+    await coordinator.settingsBinding.saveSettings(
+      coordinator.settingsBinding.readSettings().copyWith(focusMinutes: 30),
+    );
+    await coordinator.settingsBinding.importBackup!.call(backup);
+    expect(coordinator.settingsBinding.readSettings().focusMinutes, 20);
+    expect(
+      (await coordinator.repository.getSessions()).single.id,
+      'persisted-focus',
+    );
+
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live_history_screen')), findsOneWidget);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live_settings_screen')), findsOneWidget);
+  });
+
   group('CompositePomodoroApp smoke tests', () {
     testWidgets(
       'launches cleanly on narrow screen and navigates Timers, History, Settings',
@@ -146,12 +207,14 @@ void main() {
           onSkip: (_) {},
           onDismissAlarm: (id) {
             lanes = lanes
-                .map((l) => l.id == id
-                    ? l.copyWith(
-                        status: TimerLaneStatus.idle,
-                        remaining: const Duration(minutes: 25),
-                      )
-                    : l)
+                .map(
+                  (l) => l.id == id
+                      ? l.copyWith(
+                          status: TimerLaneStatus.idle,
+                          remaining: const Duration(minutes: 25),
+                        )
+                      : l,
+                )
                 .toList(growable: false);
             notifier.value++;
           },
@@ -163,13 +226,15 @@ void main() {
             onResumeReconcile: () {
               resumeCalls++;
               lanes = lanes
-                  .map((l) => l.id == 'work'
-                      ? l.copyWith(
-                          status: TimerLaneStatus.ringing,
-                          remaining: Duration.zero,
-                          completedToday: 3,
-                        )
-                      : l)
+                  .map(
+                    (l) => l.id == 'work'
+                        ? l.copyWith(
+                            status: TimerLaneStatus.ringing,
+                            remaining: Duration.zero,
+                            completedToday: 3,
+                          )
+                        : l,
+                  )
                   .toList(growable: false);
               notifier.value++;
             },
@@ -181,8 +246,9 @@ void main() {
 
         // Simulate app lifecycle resume.
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        tester.binding
-            .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 

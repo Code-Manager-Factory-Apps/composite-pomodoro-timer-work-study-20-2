@@ -23,7 +23,9 @@ enum TimerKind {
 enum PomodoroPhase {
   focus,
   shortBreak,
-  longBreak;
+  longBreak,
+  screenTime,
+  eyeRest;
 
   static PomodoroPhase fromJson(Object? value) =>
       PomodoroPhase.values.firstWhere(

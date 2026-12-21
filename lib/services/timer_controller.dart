@@ -95,6 +95,7 @@ class TimerSlotState {
     bool clearSessionId = false,
     int? completedFocusInCycle,
     String? lastCompletedSessionId,
+    bool clearLastCompletedSessionId = false,
   }) => TimerSlotState(
     status: status ?? this.status,
     phase: phase ?? this.phase,
@@ -104,8 +105,9 @@ class TimerSlotState {
         ? null
         : activeSessionId ?? this.activeSessionId,
     completedFocusInCycle: completedFocusInCycle ?? this.completedFocusInCycle,
-    lastCompletedSessionId:
-        lastCompletedSessionId ?? this.lastCompletedSessionId,
+    lastCompletedSessionId: clearLastCompletedSessionId
+        ? null
+        : lastCompletedSessionId ?? this.lastCompletedSessionId,
   );
   int remainingAt(int now) => status == TimerStatus.running
       ? ((endAtEpochMs ?? now) - now).clamp(0, 0x7fffffffffffffff)
@@ -153,13 +155,16 @@ class MemoryTimerPersistence implements TimerPersistence {
 
 class TimerController extends ChangeNotifier {
   TimerController({
-    required this._bridge,
-    this._clock = const SystemClock(),
+    required PlatformAlarmBridge bridge,
+    Clock clock = const SystemClock(),
     TimerPersistence? persistence,
-    this._settings = const TimerSettings(),
-  }) : _persistence = persistence ?? MemoryTimerPersistence() {
+    TimerSettings settings = const TimerSettings(),
+  }) : _bridge = bridge,
+       _clock = clock,
+       _settings = settings,
+       _persistence = persistence ?? MemoryTimerPersistence() {
     for (final kind in TimerKind.values) {
-      _slots[kind] = const TimerSlotState();
+      _slots[kind] = _emptyState(kind);
     }
     _eventSubscription = _bridge.events.listen(
       (event) => unawaited(handleNativeEvent(event)),
@@ -189,6 +194,20 @@ class TimerController extends ChangeNotifier {
     await reconcileNativeState();
     await tick();
     _initialized = true;
+    notifyListeners();
+  }
+
+  Future<void> reloadFromPersistence({TimerSettings? settings}) async {
+    if (settings != null) _settings = settings;
+    _slots.clear();
+    for (final kind in TimerKind.values) {
+      _slots[kind] = _emptyState(kind);
+    }
+    _slots.addAll(await _persistence.loadSlots());
+    _loggedSessionIds
+      ..clear()
+      ..addAll(await _persistence.loadLoggedSessionIds());
+    await reconcileNativeState();
     notifyListeners();
   }
 
@@ -250,6 +269,18 @@ class TimerController extends ChangeNotifier {
   Future<void> startWork() => start(TimerKind.work);
   Future<void> startStudy() => start(TimerKind.study);
   Future<void> startScreenBreak() => start(TimerKind.screenBreak);
+  Future<void> startBreak(TimerKind kind) async {
+    final previous = stateFor(kind);
+    if (previous.lastCompletedSessionId == null) {
+      await start(kind);
+      return;
+    }
+    final phase = previous.phase == TimerPhase.longBreak
+        ? TimerPhase.longBreak
+        : TimerPhase.shortBreak;
+    await _begin(kind, phase, _settings.durationFor(phase).inMilliseconds);
+  }
+
   Future<void> _begin(
     TimerKind kind,
     TimerPhase phase,
@@ -266,6 +297,7 @@ class TimerController extends ChangeNotifier {
         remainingMsWhenPaused: ms,
         activeSessionId: sessionId,
         clearSessionId: sessionId == null,
+        clearLastCompletedSessionId: true,
       ),
     );
     await _bridge.startTimer(
@@ -310,6 +342,9 @@ class TimerController extends ChangeNotifier {
     await _setSlot(
       kind,
       TimerSlotState(
+        phase: kind == TimerKind.screenBreak
+            ? TimerPhase.screenTime
+            : TimerPhase.focus,
         completedFocusInCycle: stateFor(kind).completedFocusInCycle,
       ),
     );
@@ -366,7 +401,6 @@ class TimerController extends ChangeNotifier {
         ),
       );
     }
-    await _bridge.dismissAlarm(id: _idFor(kind));
     await _setSlot(
       kind,
       s.copyWith(
@@ -388,15 +422,13 @@ class TimerController extends ChangeNotifier {
       final phase = isLong ? TimerPhase.longBreak : TimerPhase.shortBreak;
       await _setSlot(
         kind,
-        s.copyWith(
-          status: TimerStatus.idle,
+        stateFor(kind).copyWith(
+          status: TimerStatus.ringing,
           phase: phase,
           completedFocusInCycle: isLong ? 0 : count,
-          clearEnd: true,
           clearSessionId: true,
         ),
       );
-      await _begin(kind, phase, _settings.durationFor(phase).inMilliseconds);
     }
   }
 
@@ -477,6 +509,11 @@ class TimerController extends ChangeNotifier {
     TimerKind.study => 'study',
     TimerKind.screenBreak => 'screenBreak',
   };
+  TimerSlotState _emptyState(TimerKind kind) => TimerSlotState(
+    phase: kind == TimerKind.screenBreak
+        ? TimerPhase.screenTime
+        : TimerPhase.focus,
+  );
   TimerKind? _kindFromId(String id) => switch (id) {
     'work' => TimerKind.work,
     'study' => TimerKind.study,

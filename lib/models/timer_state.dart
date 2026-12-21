@@ -10,6 +10,7 @@ class TimerSlotState {
     this.status = TimerStatus.idle,
     this.activeSessionId,
     this.cycleCount = 0,
+    this.lastCompletedSessionId,
   }) : assert(remainingMsWhenPaused >= 0),
        assert(cycleCount >= 0);
 
@@ -22,6 +23,7 @@ class TimerSlotState {
 
   /// Number of completed focus sessions in this Pomodoro cycle.
   final int cycleCount;
+  final String? lastCompletedSessionId;
 
   Map<String, Object?> toJson() => {
     'kind': kind.name,
@@ -31,6 +33,7 @@ class TimerSlotState {
     'status': status.name,
     'activeSessionId': activeSessionId,
     'cycleCount': cycleCount,
+    'lastCompletedSessionId': lastCompletedSessionId,
   };
 
   factory TimerSlotState.fromJson(Object? value) {
@@ -42,6 +45,7 @@ class TimerSlotState {
     final remaining = map['remainingMsWhenPaused'];
     final cycle = map['cycleCount'];
     final sessionId = map['activeSessionId'];
+    final lastCompletedId = map['lastCompletedSessionId'];
     if (end != null && end is! int) {
       throw const FormatException('Invalid endAtEpochMs');
     }
@@ -55,6 +59,12 @@ class TimerSlotState {
         (sessionId is! String || sessionId.isEmpty || sessionId.length > 200)) {
       throw const FormatException('Invalid activeSessionId');
     }
+    if (lastCompletedId != null &&
+        (lastCompletedId is! String ||
+            lastCompletedId.isEmpty ||
+            lastCompletedId.length > 200)) {
+      throw const FormatException('Invalid lastCompletedSessionId');
+    }
     return TimerSlotState(
       kind: TimerKind.fromJson(map['kind']),
       phase: PomodoroPhase.fromJson(map['phase']),
@@ -63,6 +73,7 @@ class TimerSlotState {
       status: TimerStatus.fromJson(map['status']),
       activeSessionId: sessionId as String?,
       cycleCount: cycle,
+      lastCompletedSessionId: lastCompletedId as String?,
     );
   }
 
@@ -75,6 +86,8 @@ class TimerSlotState {
     String? activeSessionId,
     bool clearActiveSessionId = false,
     int? cycleCount,
+    String? lastCompletedSessionId,
+    bool clearLastCompletedSessionId = false,
   }) => TimerSlotState(
     kind: kind,
     phase: phase ?? this.phase,
@@ -85,6 +98,9 @@ class TimerSlotState {
         ? null
         : activeSessionId ?? this.activeSessionId,
     cycleCount: cycleCount ?? this.cycleCount,
+    lastCompletedSessionId: clearLastCompletedSessionId
+        ? null
+        : lastCompletedSessionId ?? this.lastCompletedSessionId,
   );
 
   @override
@@ -96,7 +112,8 @@ class TimerSlotState {
       remainingMsWhenPaused == other.remainingMsWhenPaused &&
       status == other.status &&
       activeSessionId == other.activeSessionId &&
-      cycleCount == other.cycleCount;
+      cycleCount == other.cycleCount &&
+      lastCompletedSessionId == other.lastCompletedSessionId;
 
   @override
   int get hashCode => Object.hash(
@@ -107,5 +124,6 @@ class TimerSlotState {
     status,
     activeSessionId,
     cycleCount,
+    lastCompletedSessionId,
   );
 }

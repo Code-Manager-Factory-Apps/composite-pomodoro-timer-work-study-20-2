@@ -229,10 +229,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (json == null || json.trim().isEmpty || !mounted) return;
     try {
-      final restored = PomodoroSettingsValue.fromJson(jsonDecode(json));
       if (widget.binding?.importBackup != null) {
         await widget.binding!.importBackup!(json);
       } else {
+        final restored = PomodoroSettingsValue.fromJson(jsonDecode(json));
         await save(restored);
       }
       if (mounted) message('Backup imported.');
