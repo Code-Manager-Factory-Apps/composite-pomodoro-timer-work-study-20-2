@@ -95,6 +95,7 @@ class TimerSlotState {
     bool clearSessionId = false,
     int? completedFocusInCycle,
     String? lastCompletedSessionId,
+    bool clearLastCompletedSessionId = false,
   }) => TimerSlotState(
     status: status ?? this.status,
     phase: phase ?? this.phase,
@@ -104,8 +105,9 @@ class TimerSlotState {
         ? null
         : activeSessionId ?? this.activeSessionId,
     completedFocusInCycle: completedFocusInCycle ?? this.completedFocusInCycle,
-    lastCompletedSessionId:
-        lastCompletedSessionId ?? this.lastCompletedSessionId,
+    lastCompletedSessionId: clearLastCompletedSessionId
+        ? null
+        : lastCompletedSessionId ?? this.lastCompletedSessionId,
   );
   int remainingAt(int now) => status == TimerStatus.running
       ? ((endAtEpochMs ?? now) - now).clamp(0, 0x7fffffffffffffff)
@@ -250,6 +252,66 @@ class TimerController extends ChangeNotifier {
   Future<void> startWork() => start(TimerKind.work);
   Future<void> startStudy() => start(TimerKind.study);
   Future<void> startScreenBreak() => start(TimerKind.screenBreak);
+
+  /// Returns the completion-panel CTA label for [kind] based on the phase
+  /// that just completed.
+  String? completionCtaLabelFor(TimerKind kind) {
+    if (kind == TimerKind.screenBreak) return null;
+    final s = stateFor(kind);
+    if (s.phase == TimerPhase.shortBreak || s.phase == TimerPhase.longBreak) {
+      return 'Start next focus';
+    }
+    final isLong = s.completedFocusInCycle >= _settings.longBreakEvery;
+    if (isLong) {
+      return 'Start ${_settings.longBreakDuration.inMinutes}m Long Break';
+    }
+    return 'Start ${_settings.shortBreakDuration.inMinutes}m Short Break';
+  }
+
+  /// Starts a short or long break after a focus session completes.
+  ///
+  /// Never starts another break when the current phase is already a break.
+  Future<void> startBreak(TimerKind kind) async {
+    if (kind == TimerKind.screenBreak) return;
+    final s = stateFor(kind);
+    if (s.phase != TimerPhase.focus) return;
+    await _bridge.dismissAlarm(id: _idFor(kind));
+    final isLong = s.completedFocusInCycle >= _settings.longBreakEvery;
+    final phase = isLong ? TimerPhase.longBreak : TimerPhase.shortBreak;
+    await _setSlot(
+      kind,
+      s.copyWith(
+        status: TimerStatus.idle,
+        phase: phase,
+        completedFocusInCycle: isLong ? 0 : s.completedFocusInCycle,
+        clearEnd: true,
+        remainingMsWhenPaused: 0,
+        clearSessionId: true,
+        clearLastCompletedSessionId: true,
+      ),
+    );
+    await _begin(kind, phase, _settings.durationFor(phase).inMilliseconds);
+  }
+
+  /// Starts the next focus session after a break ends (whether ringing or
+  /// already dismissed).
+  Future<void> startNextFocus(TimerKind kind) async {
+    await _bridge.dismissAlarm(id: _idFor(kind));
+    final s = stateFor(kind);
+    await _setSlot(
+      kind,
+      s.copyWith(
+        status: TimerStatus.idle,
+        phase: TimerPhase.focus,
+        clearEnd: true,
+        remainingMsWhenPaused: 0,
+        clearSessionId: true,
+        clearLastCompletedSessionId: true,
+      ),
+    );
+    await start(kind);
+  }
+
   Future<void> _begin(
     TimerKind kind,
     TimerPhase phase,
@@ -266,6 +328,7 @@ class TimerController extends ChangeNotifier {
         remainingMsWhenPaused: ms,
         activeSessionId: sessionId,
         clearSessionId: sessionId == null,
+        clearLastCompletedSessionId: true,
       ),
     );
     await _bridge.startTimer(
@@ -366,6 +429,10 @@ class TimerController extends ChangeNotifier {
         ),
       );
     }
+    final nextFocusCycle =
+        kind != TimerKind.screenBreak && s.phase == TimerPhase.focus
+        ? s.completedFocusInCycle + 1
+        : s.completedFocusInCycle;
     await _bridge.dismissAlarm(id: _idFor(kind));
     await _setSlot(
       kind,
@@ -373,6 +440,7 @@ class TimerController extends ChangeNotifier {
         status: TimerStatus.ringing,
         clearEnd: true,
         remainingMsWhenPaused: 0,
+        completedFocusInCycle: nextFocusCycle,
         lastCompletedSessionId: sid,
       ),
     );
@@ -381,22 +449,6 @@ class TimerController extends ChangeNotifier {
         title: '${_name(kind)} ${s.phase.name} complete',
         body: _body(kind, s.phase),
       );
-    }
-    if (kind != TimerKind.screenBreak && s.phase == TimerPhase.focus) {
-      final count = s.completedFocusInCycle + 1;
-      final isLong = count >= _settings.longBreakEvery;
-      final phase = isLong ? TimerPhase.longBreak : TimerPhase.shortBreak;
-      await _setSlot(
-        kind,
-        s.copyWith(
-          status: TimerStatus.idle,
-          phase: phase,
-          completedFocusInCycle: isLong ? 0 : count,
-          clearEnd: true,
-          clearSessionId: true,
-        ),
-      );
-      await _begin(kind, phase, _settings.durationFor(phase).inMilliseconds);
     }
   }
 

@@ -21,6 +21,8 @@ class CompletionAlarmSheet extends StatefulWidget {
     required this.onDismissBell,
     this.breakCtaLabel,
     this.onStartBreak,
+    this.nextFocusCtaLabel,
+    this.onStartNextFocus,
     this.onStartEyeRest,
     this.eyeRestDuration = const Duration(seconds: 20),
   });
@@ -34,6 +36,10 @@ class CompletionAlarmSheet extends StatefulWidget {
   /// Optional CTA label for launching a Pomodoro break (e.g., "Start 5m Short Break").
   final String? breakCtaLabel;
   final VoidCallback? onStartBreak;
+
+  /// Optional CTA label for launching the next focus session after a break ends.
+  final String? nextFocusCtaLabel;
+  final VoidCallback? onStartNextFocus;
 
   /// Optional callback invoked when the user starts the 20-second eye rest.
   final VoidCallback? onStartEyeRest;
@@ -273,7 +279,24 @@ class _CompletionAlarmSheetState extends State<CompletionAlarmSheet>
                 ),
               ),
             ),
-            if (widget.breakCtaLabel != null && widget.onStartBreak != null) ...[
+            if (widget.nextFocusCtaLabel != null &&
+                widget.onStartNextFocus != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const Key('start_next_focus_cta_button'),
+                onPressed: widget.onStartNextFocus,
+                icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                label: Text(widget.nextFocusCtaLabel!),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: widget.accentColor,
+                  side: BorderSide(
+                    color: widget.accentColor.withValues(alpha: 0.45),
+                  ),
+                  minimumSize: const Size.fromHeight(48),
+                ),
+              ),
+            ] else if (widget.breakCtaLabel != null &&
+                widget.onStartBreak != null) ...[
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 key: const Key('start_break_cta_button'),

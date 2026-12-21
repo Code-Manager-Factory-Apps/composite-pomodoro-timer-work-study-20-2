@@ -295,5 +295,73 @@ void main() {
         expect(find.text('05:00'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'TimersScreen break-end completion sheet shows Start next focus and never offers another break',
+      (tester) async {
+        final notifier = ValueNotifier<int>(0);
+        addTearDown(notifier.dispose);
+        var startBreakCalls = 0;
+        var startNextFocusCalls = 0;
+
+        var lanes = const [
+          TimerLaneViewModel(
+            id: 'work',
+            title: 'Work Pomodoro',
+            subtitle: '25 min focus · 5 min break',
+            phaseLabel: 'Short Break',
+            status: TimerLaneStatus.ringing,
+            remaining: Duration.zero,
+            total: Duration(minutes: 5),
+            completedToday: 1,
+            dailyTarget: 6,
+            breakCtaLabel: 'Start next focus',
+          ),
+        ];
+
+        final binding = TimersScreenBinding(
+          listenable: notifier,
+          readLanes: () => lanes,
+          onStart: (_) {},
+          onPause: (_) {},
+          onResume: (_) {},
+          onReset: (_) {},
+          onSkip: (_) {},
+          onDismissAlarm: (_) {},
+          onStartBreak: (_) => startBreakCalls++,
+          onStartNextFocus: (id) {
+            startNextFocusCalls++;
+            lanes = [
+              lanes.first.copyWith(
+                status: TimerLaneStatus.running,
+                phaseLabel: 'Focus',
+                remaining: const Duration(minutes: 25),
+                total: const Duration(minutes: 25),
+              ),
+            ];
+            notifier.value++;
+          },
+        );
+
+        await tester.pumpWidget(_wrapScreen(TimersScreen(binding: binding)));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        expect(find.byKey(const Key('completion_alarm_sheet')), findsOneWidget);
+        expect(find.text('Short Break finished · Alarm ringing'), findsOneWidget);
+        expect(find.text('Start next focus'), findsOneWidget);
+        expect(find.byKey(const Key('start_next_focus_cta_button')), findsOneWidget);
+        expect(find.byKey(const Key('start_break_cta_button')), findsNothing);
+        expect(find.text('Start 5m Short Break'), findsNothing);
+
+        await tester.tap(find.byKey(const Key('start_next_focus_cta_button')));
+        await tester.pumpAndSettle();
+
+        expect(startNextFocusCalls, 1);
+        expect(startBreakCalls, 0);
+        expect(find.byKey(const Key('completion_alarm_sheet')), findsNothing);
+        expect(find.text('25:00'), findsOneWidget);
+      },
+    );
   });
 }

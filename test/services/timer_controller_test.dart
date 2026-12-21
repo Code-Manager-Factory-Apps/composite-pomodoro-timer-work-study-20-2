@@ -83,6 +83,9 @@ void main() {
       await reopened.onAppResumed();
       await reopened.tick();
       expect(store.sessions.length, 1);
+      expect(reopened.stateFor(TimerKind.work).status, TimerStatus.ringing);
+      expect(reopened.stateFor(TimerKind.work).phase, TimerPhase.focus);
+      await reopened.startBreak(TimerKind.work);
       expect(reopened.stateFor(TimerKind.work).phase, TimerPhase.shortBreak);
       reopened.dispose();
     },
@@ -106,6 +109,10 @@ void main() {
     for (var i = 1; i <= 4; i++) {
       clock.advance(const Duration(seconds: 1));
       await c.tick();
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.ringing);
+      expect(c.stateFor(TimerKind.study).status, TimerStatus.ringing);
+      await c.startBreak(TimerKind.work);
+      await c.startBreak(TimerKind.study);
       expect(
         c.stateFor(TimerKind.work).phase,
         i == 4 ? TimerPhase.longBreak : TimerPhase.shortBreak,
@@ -198,4 +205,132 @@ void main() {
     ); // native initiated stop
     c.dispose();
   });
+
+  test(
+    'focus 25 -> ring -> startBreak -> break 5 -> ring -> startNextFocus -> focus running at 25:00 (and after dismiss)',
+    () async {
+      final clock = FakeClock();
+      final bridge = FakeBridge();
+      final c = TimerController(
+        bridge: bridge,
+        clock: clock,
+        settings: const TimerSettings(
+          focusDuration: Duration(minutes: 25),
+          shortBreakDuration: Duration(minutes: 5),
+          longBreakDuration: Duration(minutes: 15),
+          longBreakEvery: 4,
+        ),
+      );
+      await c.initialize();
+
+      // 1. Focus 25 -> ring
+      await c.startWork();
+      clock.advance(const Duration(minutes: 25));
+      await c.tick();
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.ringing);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.focus);
+      expect(c.completionCtaLabelFor(TimerKind.work), 'Start 5m Short Break');
+
+      // 2. startBreak -> break 5 running
+      await c.startBreak(TimerKind.work);
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.running);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.shortBreak);
+      expect(c.remainingMs(TimerKind.work), const Duration(minutes: 5).inMilliseconds);
+
+      // 3. break 5 -> ring; CTA must be "Start next focus", never another break
+      clock.advance(const Duration(minutes: 5));
+      await c.tick();
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.ringing);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.shortBreak);
+      expect(c.completionCtaLabelFor(TimerKind.work), 'Start next focus');
+
+      // Calling startBreak while break-ringing must be a no-op.
+      await c.startBreak(TimerKind.work);
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.ringing);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.shortBreak);
+
+      // 4. startNextFocus from ringing -> focus running at 25:00
+      await c.startNextFocus(TimerKind.work);
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.running);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.focus);
+      expect(c.remainingMs(TimerKind.work), const Duration(minutes: 25).inMilliseconds);
+
+      // 5. Verify startNextFocus also works after Dismiss Bell on Study lane
+      await c.startStudy();
+      clock.advance(const Duration(minutes: 25));
+      await c.tick();
+      await c.startBreak(TimerKind.study);
+      clock.advance(const Duration(minutes: 5));
+      await c.tick();
+      expect(c.stateFor(TimerKind.study).status, TimerStatus.ringing);
+      expect(c.completionCtaLabelFor(TimerKind.study), 'Start next focus');
+      await c.dismiss(TimerKind.study);
+      expect(c.stateFor(TimerKind.study).status, TimerStatus.idle);
+      await c.startNextFocus(TimerKind.study);
+      expect(c.stateFor(TimerKind.study).status, TimerStatus.running);
+      expect(c.stateFor(TimerKind.study).phase, TimerPhase.focus);
+      expect(c.remainingMs(TimerKind.study), const Duration(minutes: 25).inMilliseconds);
+
+      c.dispose();
+    },
+  );
+
+  test(
+    'long-break variant: 4th focus -> ring -> startBreak -> long break 15 -> ring -> startNextFocus -> focus 25:00',
+    () async {
+      final clock = FakeClock();
+      final bridge = FakeBridge();
+      final c = TimerController(
+        bridge: bridge,
+        clock: clock,
+        settings: const TimerSettings(
+          focusDuration: Duration(minutes: 25),
+          shortBreakDuration: Duration(minutes: 5),
+          longBreakDuration: Duration(minutes: 15),
+          longBreakEvery: 4,
+        ),
+      );
+      await c.initialize();
+
+      // Complete 3 focus + short break cycles
+      for (var i = 0; i < 3; i++) {
+        await c.startWork();
+        clock.advance(const Duration(minutes: 25));
+        await c.tick();
+        await c.startBreak(TimerKind.work);
+        clock.advance(const Duration(minutes: 5));
+        await c.tick();
+        await c.startNextFocus(TimerKind.work);
+      }
+
+      // 4th focus -> ring -> Long Break CTA
+      clock.advance(const Duration(minutes: 25));
+      await c.tick();
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.ringing);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.focus);
+      expect(c.completionCtaLabelFor(TimerKind.work), 'Start 15m Long Break');
+
+      // startBreak -> long break 15 running
+      await c.startBreak(TimerKind.work);
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.running);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.longBreak);
+      expect(c.remainingMs(TimerKind.work), const Duration(minutes: 15).inMilliseconds);
+      expect(c.stateFor(TimerKind.work).completedFocusInCycle, 0);
+
+      // long break 15 -> ring -> "Start next focus"
+      clock.advance(const Duration(minutes: 15));
+      await c.tick();
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.ringing);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.longBreak);
+      expect(c.completionCtaLabelFor(TimerKind.work), 'Start next focus');
+
+      // startNextFocus -> focus running at 25:00
+      await c.startNextFocus(TimerKind.work);
+      expect(c.stateFor(TimerKind.work).status, TimerStatus.running);
+      expect(c.stateFor(TimerKind.work).phase, TimerPhase.focus);
+      expect(c.remainingMs(TimerKind.work), const Duration(minutes: 25).inMilliseconds);
+
+      c.dispose();
+    },
+  );
 }

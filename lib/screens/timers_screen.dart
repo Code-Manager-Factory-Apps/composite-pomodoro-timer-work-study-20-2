@@ -78,6 +78,7 @@ class TimersScreenBinding {
     required this.onSkip,
     required this.onDismissAlarm,
     this.onStartBreak,
+    this.onStartNextFocus,
   });
 
   final Listenable listenable;
@@ -89,6 +90,7 @@ class TimersScreenBinding {
   final void Function(String laneId) onSkip;
   final void Function(String laneId) onDismissAlarm;
   final void Function(String laneId)? onStartBreak;
+  final void Function(String laneId)? onStartNextFocus;
 }
 
 /// Primary Timers screen displaying the focused hero countdown, concurrent
@@ -259,6 +261,8 @@ class _TimersScreenState extends State<TimersScreen> {
 
   Future<void> _showAlarmSheet(TimerLaneViewModel lane) async {
     final accent = _accentFor(context, lane);
+    final isBreakPhase =
+        lane.phaseLabel == 'Short Break' || lane.phaseLabel == 'Long Break';
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -271,17 +275,28 @@ class _TimersScreenState extends State<TimersScreen> {
           completedPhaseLabel: lane.phaseLabel,
           accentColor: accent,
           isScreenBreak: lane.isScreenBreak,
-          breakCtaLabel: lane.isScreenBreak ? null : lane.breakCtaLabel,
+          breakCtaLabel: (lane.isScreenBreak || isBreakPhase)
+              ? null
+              : lane.breakCtaLabel,
           onDismissBell: () {
             Navigator.of(sheetContext).pop();
             _dismissAlarm(lane.id);
           },
-          onStartBreak: lane.isScreenBreak
+          onStartBreak: (lane.isScreenBreak || isBreakPhase)
               ? null
               : () {
                   Navigator.of(sheetContext).pop();
                   _startBreak(lane.id);
                 },
+          nextFocusCtaLabel: (!lane.isScreenBreak && isBreakPhase)
+              ? 'Start next focus'
+              : null,
+          onStartNextFocus: (!lane.isScreenBreak && isBreakPhase)
+              ? () {
+                  Navigator.of(sheetContext).pop();
+                  _startNextFocus(lane.id);
+                }
+              : null,
         );
       },
     );
@@ -429,6 +444,30 @@ class _TimersScreenState extends State<TimersScreen> {
           phaseLabel: 'Short Break',
           remaining: _defaultBreak,
           total: _defaultBreak,
+        ),
+      );
+    });
+    _syncTicker();
+  }
+
+  void _startNextFocus(String laneId) {
+    _openAlarmLaneId = null;
+    if (widget.binding != null) {
+      if (widget.binding!.onStartNextFocus != null) {
+        widget.binding!.onStartNextFocus!(laneId);
+      } else {
+        widget.binding!.onStart(laneId);
+      }
+      return;
+    }
+    setState(() {
+      _updateLocalLane(
+        laneId,
+        (l) => l.copyWith(
+          status: TimerLaneStatus.running,
+          phaseLabel: 'Focus',
+          remaining: _defaultFocus,
+          total: _defaultFocus,
         ),
       );
     });
